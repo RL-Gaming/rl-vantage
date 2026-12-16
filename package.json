@@ -15,7 +15,7 @@
     "deck": "node src/server/server.ts",
     "app": "electron .",
     "dist": "electron-builder --win --publish never",
-    "release": "electron-builder --win --publish always"
+    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1"
   },
   "license": "UNLICENSED",
   "dependencies": {

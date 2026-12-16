@@ -102,7 +102,8 @@ affiliated with Egosoft.
 - **Desktop app and updates** (2026-12-16): `electron/` (Electron 45, which runs Node 24, so it imports the `.ts`
   server directly; `asar` is off so type stripping can read the files).
   - `npm run app` runs it from source; `npm run dist` builds `out/Vantage-Setup-<version>.exe` (NSIS, per user, no
-    admin); `npm run release` builds and uploads to GitHub Releases (needs `GH_TOKEN` with write access to the repo).
+    admin); `npm run release` (`scripts/release.ps1`; `-- patch|minor|major` bumps first)
+    asks for a write token, hidden, builds and uploads to GitHub Releases. The user runs it: never take their token.
   - The repo is to stay **private** until it all works. The repo is `RL-Gaming/rl-vantage` (GitHub org RL-Gaming,
     pushed with the SkyRLx login saved on this PC). A private repo's releases need a read-only token, which the player pastes into Settings →
     Updates; it's stored with Electron's safeStorage and never built into the app.
