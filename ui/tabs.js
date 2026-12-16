@@ -1,0 +1,783 @@
+// Vantage tabs: COCKPIT, FLEET, EMPIRE, TRADE and FACTIONS (MAP lives in map.js).
+// map.js is a classic script loaded first, so its top-level state (save, live, fleet, galaxy, status)
+// and helpers (liveFleet, stance, sectorModel, showSector, setHTML, esc, $) are shared with this one.
+'use strict';
+
+(() => {
+  const TAB_NAMES = ['COCKPIT', 'FLEET', 'EMPIRE', 'TRADE', 'FACTIONS', 'KEYS', 'MAP'];
+  let tab = localStorage.getItem('vantage.tab');
+  if (!TAB_NAMES.includes(tab)) tab = 'MAP';
+  let radarKm = Number(localStorage.getItem('vantage.radarKm')) || 25;
+
+  const fmt = (n) => Math.round(n).toLocaleString('en-GB');
+  const pct = (n) => (Number.isFinite(n) ? Math.round(n) + '%' : '–');
+  const clock = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const sectorTitle = (m) => galaxy?.names?.[m] ?? m ?? '';
+  const factionName = (id) => save?.factions?.find((f) => f.id === id)?.name ?? id;
+  const hullClass = (h) => (!Number.isFinite(h) ? 'muted' : h < 35 ? 'red' : h < 70 ? 'amber' : 'teal');
+  const hullColour = (h) => ({ red: RED, amber: AMBER, teal: TEAL, muted: MUTED })[hullClass(h)];
+
+  /** The ship you're aboard: live, else where the save left you. */
+  function myShip() {
+    const s = live?.ship;
+    const lf = liveFleet();
+    const code = s?.code ?? (s && lf?.owned.find((o) => o.kind === 'ship' && o.name === s.name && o.sectorMacro === s.sectorMacro)?.code);
+    const saved = save?.ships?.find((t) => (code ? t.code === code : t.id === save.playerIn));
+    return { s, code: code ?? saved?.code, saved };
+  }
+  function mySector() {
+    return live?.ship?.sectorMacro ?? save?.ships?.find((t) => t.id === save.playerIn)?.sectorMacro ?? null;
+  }
+
+  // ---- switching -----------------------------------------------------------
+
+  function showTab(name) {
+    tab = name;
+    localStorage.setItem('vantage.tab', name);
+    // In the desktop app: let the window take focus on KEYS, where you type; elsewhere leave X4 in front.
+    window.vantageApp?.wantFocus(name === 'KEYS');
+    for (const b of document.querySelectorAll('.tab[data-tab]')) b.setAttribute('aria-pressed', String(b.dataset.tab === name));
+    for (const n of TAB_NAMES) $('page-' + n).hidden = n !== name;
+    document.title = name === 'MAP' ? 'Vantage · Map' : 'Vantage · ' + name[0] + name.slice(1).toLowerCase();
+    if (name === 'MAP') { window.dispatchEvent(new Event('resize')); render(); }
+    renderTab();
+  }
+
+  /** Open the map on a sector, zoomed to a thing in it. */
+  function goMap(macro, pos) {
+    if (!macro) return;
+    showTab('MAP');
+    follow = false;
+    $('follow').checked = false;
+    showSector(macro, pos && Number.isFinite(pos.x) ? pos : undefined);
+  }
+
+  // ---- event log (runs whatever tab is open) ---------------------------------
+
+  const log = [];
+  let seen = { sector: null, hull: null, shield: null, hostiles: new Map(), threats: new Map(), saveFile: null, linked: false, ownHull: new Map() };
+  function note(msg, cls = '') {
+    log.unshift({ t: clock(), msg, cls });
+    if (log.length > 80) log.pop();
+  }
+  function watch() {
+    const s = live?.ship;
+    const now = Date.now();
+    if (s && !seen.linked) { seen.linked = true; note(`Live link: you are in ${s.name}`, 'teal'); }
+    if (s) {
+      if (seen.sector && s.sectorMacro !== seen.sector) note(`Entered ${s.sector || sectorTitle(s.sectorMacro)}`, 'blue');
+      seen.sector = s.sectorMacro;
+      if (Number.isFinite(seen.hull) && s.hull < seen.hull - 0.5) note(`Hull hit: ${pct(s.hull)}`, s.hull < 50 ? 'red' : 'amber');
+      if (Number.isFinite(seen.shield) && seen.shield > 0 && s.shield <= 0) note('Shields down', 'red');
+      seen.hull = s.hull; seen.shield = s.shield;
+      for (const h of live.hostiles ?? []) {
+        const key = `${h.name}|${h.owner}`;
+        const last = seen.hostiles.get(key);
+        if (!last || now - last.at > 60000) note(`Enemy ${h.name} (${factionName(h.owner)}) at ${km(h.dist)} km`, h.dist < 10000 ? 'red' : 'amber');
+        else if (last.dist >= 10000 && h.dist < 10000) note(`Enemy ${h.name} within 10 km`, 'red');
+        seen.hostiles.set(key, { at: now, dist: h.dist });
+      }
+    }
+    const lf = liveFleet();
+    if (lf && lf.at !== seen.fleetAt) {
+      seen.fleetAt = lf.at;
+      const names = ownedBy(lf);
+      const flying = myShip().code;
+      for (const t of lf.threats) {
+        if (t.near === flying) continue;
+        const key = `${t.near}|${t.name}`;
+        if (!seen.threats.has(key) || now - seen.threats.get(key) > 60000) {
+          const o = names.get(t.near);
+          note(`${o?.name || t.near}: enemy ${t.name} at ${km(t.dist)} km`, 'red');
+        }
+        seen.threats.set(key, now);
+      }
+      for (const o of lf.owned) {
+        const before = seen.ownHull.get(o.code);
+        if (Number.isFinite(before) && o.hull < before - 0.5 && o.code !== flying) note(`${o.name || o.code} hull ${pct(o.hull)}`, o.hull < 50 ? 'red' : 'amber');
+        seen.ownHull.set(o.code, o.hull);
+      }
+    }
+    if (status.saveFile && status.save === 'ready' && status.saveFile !== seen.saveFile) {
+      if (seen.saveFile) note(`Game saved · ${status.saveFile}`, '');
+      seen.saveFile = status.saveFile;
+    }
+    // Forget enemies not seen for 2 minutes.
+    for (const [k, v] of seen.hostiles) if (now - v.at > 120000) seen.hostiles.delete(k);
+  }
+
+  // ---- COCKPIT -------------------------------------------------------------
+
+  function bar(label, value, colour) {
+    const w = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+    return `<div class="bar-row"><div class="top"><span class="lbl">${label}</span><span class="num" style="font-size:14px">${pct(value)}</span></div>
+      <div class="meter"><i style="width:${w}%;background:${colour}"></i></div></div>`;
+  }
+
+  // The cockpit: three panels you flip through with ‹ ›, and banks of touch buttons that press your own X4 keys.
+
+  /** Buttons on the deck: [label, kind, control id, how]. how: 'hold' keeps the key down while touched,
+   *  'confirm' needs a one-second hold before it fires (for things you can't undo). */
+  const BANKS = [
+    ['FLIGHT', [
+      ['TRAVEL', 'action', 'INPUT_ACTION_TOGGLE_TRAVEL_MODE'], ['SCAN', 'action', 'INPUT_ACTION_TOGGLE_SCAN_MODE'],
+      ['LONG RANGE SCAN', 'action', 'INPUT_ACTION_TOGGLE_LONGRANGE_SCAN_MODE'], ['SETA', 'action', 'INPUT_ACTION_TOGGLE_SETA_MODE'],
+      ['FLIGHT ASSIST', 'action', 'INPUT_ACTION_TOGGLE_FLIGHT_ASSIST'], ['AUTOPILOT', 'action', 'INPUT_ACTION_TOGGLE_AUTOPILOT'],
+      ['STOP', 'action', 'INPUT_ACTION_STOP'], ['MATCH SPEED', 'state', 'INPUT_STATE_MATCH_SPEED', 'hold']]],
+    ['COMBAT', [
+      ['BOOST', 'state', 'INPUT_STATE_BOOST', 'hold'], ['TARGET ENEMY', 'action', 'INPUT_ACTION_TARGET_NEXT_ENEMY'],
+      ['PREVIOUS TARGET', 'action', 'INPUT_ACTION_PREV_TARGET_ACTION'], ['NEXT TARGET', 'action', 'INPUT_ACTION_NEXT_TARGET_ACTION'],
+      ['FLARES', 'action', 'INPUT_ACTION_DEPLOY_COUNTERMEASURE'], ['MOUSE STEERING', 'action', 'INPUT_ACTION_TOGGLEMOUSESTEERING']]],
+    ['PRIMARY WEAPONS', [1, 2, 3, 4].map((n) => [`GROUP ${n}`, 'action', `INPUT_ACTION_SELECT_PRIMARY_WEAPONGROUP_${n}`])],
+    ['SECONDARY WEAPONS', [1, 2, 3, 4].map((n) => [`GROUP ${n}`, 'action', `INPUT_ACTION_SELECT_SECONDARY_WEAPONGROUP_${n}`])],
+    ['SHIP', [
+      ['DOCK', 'action', 'INPUT_ACTION_DOCK_ACTION'], ['LOOT MAGNET', 'state', 'INPUT_STATE_LOOTMAGNET', 'hold'],
+      ['INTERACT', 'state', 'INPUT_STATE_INTERACTION_MENU'], ['HUD', 'action', 'INPUT_ACTION_TOGGLE_HUD']]],
+    ['MENUS', [
+      ['MAP', 'action', 'INPUT_ACTION_OPEN_MAP'], ['SHIP INFO', 'action', 'INPUT_ACTION_OPEN_PLAYERSHIP_INFO'],
+      ['MISSIONS', 'action', 'INPUT_ACTION_OPEN_MISSIONS'], ['PROPERTY', 'action', 'INPUT_ACTION_OPEN_PROPERTY_MENU']]],
+    ['GAME', [
+      ['QUICKSAVE', 'action', 'INPUT_ACTION_QUICKSAVE'], ['QUICKLOAD', 'action', 'INPUT_ACTION_QUICKLOAD', 'confirm'],
+      ['SAVE MENU', 'action', 'INPUT_ACTION_SAVEGAMEMENU'], ['PAUSE', 'action', 'INPUT_ACTION_PAUSE']]]
+  ];
+  const DECK_IDS = new Set(BANKS.flatMap(([, list]) => list.map((b) => b[2])));
+
+  // ---- key bindings (shared with the KEYS tab) ------------------------------
+
+  let keys = null, keysAt = 0, keysLoading = false;
+  async function loadKeys(force = false) {
+    if (keysLoading || (!force && keys && Date.now() - keysAt < 30000)) return;
+    keysLoading = true;
+    try {
+      const r = await fetch('/api/keys', { cache: 'no-store' });
+      if (r.ok) { keys = await r.json(); keysAt = Date.now(); }
+    } finally { keysLoading = false; }
+    renderTab();
+  }
+  const controlOf = (kind, id) => keys?.controls.find((c) => c.kind === kind && c.id === id);
+  const keyOf = (c) => c?.bindings.find((b) => b.source === 'KEYBOARD')?.label ?? '';
+
+  async function post(path, body) {
+    const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    return r.json().catch(() => ({ result: 'error' }));
+  }
+
+  let toastTimer;
+  function toast(msg, cls = 'amber') {
+    const t = $('toast');
+    t.textContent = msg;
+    t.className = 'toast ' + cls;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
+  }
+  const PRESS_SAYS = {
+    nogame: "X4 isn't running.",
+    nofocus: "Couldn't bring X4 to the front. Click X4 once, then try again.",
+    unbound: 'No keyboard key for this yet. Set one in KEYS.',
+    unsupported: 'Pressing keys needs Windows.',
+    forbidden: 'Refused: presses must come from the deck page.'
+  };
+  async function press(btn, mode) {
+    const { result } = await post('/api/press', { kind: btn.dataset.kind, id: btn.dataset.id, mode });
+    if (result === 'ok') { if (mode !== 'down') { btn.classList.add('sent'); setTimeout(() => btn.classList.remove('sent'), 250); } }
+    else toast(PRESS_SAYS[result] ?? `Couldn't press it (${result}).`, result === 'nogame' ? 'amber' : 'red');
+  }
+
+  // ---- panels ---------------------------------------------------------------
+
+  const PAGES = ['SHIP', 'RADAR', 'ENEMIES', 'NEAR ME', 'FLEET', 'LOG'];
+  let mfdPages = (() => {
+    try { const v = JSON.parse(localStorage.getItem('vantage.mfd') ?? ''); if (Array.isArray(v) && v.length === 3) return v.map((n) => ((Number(n) % PAGES.length) + PAGES.length) % PAGES.length); } catch { /* default */ }
+    return [0, 1, 2];
+  })();
+
+  function bar(label, value, colour) {
+    const w = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+    return `<div class="bar-row"><div class="top"><span class="lbl">${label}</span><span class="num" style="font-size:14px">${pct(value)}</span></div>
+      <div class="meter"><i style="width:${w}%;background:${colour}"></i></div></div>`;
+  }
+  const needLive = (what) => `<p class="muted">${status.live === 'missing' ? 'No game log. Start X4 with the Steam launch option -logfile debuglog.txt.' : `${what} needs live data from the game.`}</p>`;
+
+  function pageShip() {
+    const { s, saved } = myShip();
+    if (!s) {
+      return `<span class="lbl">You're aboard</span><span class="ck-name">${esc(saved ? saved.name || saved.code : '–')}</span>
+        <span class="muted">${saved ? esc(`${saved.label} · ${saved.sector} · ${saved.status} (at last save)`) : ''}</span>${needLive('Speed, shield and hull')}`;
+    }
+    const where = [saved?.label, s.sector || sectorTitle(s.sectorMacro)].filter(Boolean).join(' · ');
+    const src = live.fromFleet ? '<span class="chip amber" title="Restart X4 to load Vantage Link v7 for every-second updates">EVERY 3 S</span>' : '<span class="chip teal">LIVE</span>';
+    const cargo = saved?.cargo?.length
+      ? saved.cargo.slice(0, 3).map((c) => `<div class="ck-row" style="justify-content:space-between"><span>${esc(c.name)}</span><span class="num" style="font-size:13px">${fmt(c.amount)}</span></div>`).join('')
+      : '<span class="muted">Hold empty at last save.</span>';
+    return `<div class="ck-row" style="justify-content:space-between;align-items:flex-start">
+        <div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span class="ck-name">${esc(s.name)}</span><span class="muted">${esc(where)}</span></div>${src}</div>
+      <div class="ck-row"><span class="ck-big">${Number.isFinite(s.speed) ? Math.round(s.speed) : '–'}</span><span class="lbl">m/s</span></div>
+      ${bar('Shield', s.shield, BLUE)}${bar('Hull', s.hull, hullColour(s.hull))}
+      <div class="grid3">
+        <div><div class="lbl">Enemies</div><div class="num" style="color:${live.hostiles.length ? RED : TEAL}">${live.hostiles.length}</div></div>
+        <div><div class="lbl">Friends</div><div class="num" style="color:${BLUE}">${(live.contacts ?? []).filter((c) => stance(c.owner) === 'friend').length}</div></div>
+        <div><div class="lbl">Neutral</div><div class="num" style="color:${GREY}">${(live.contacts ?? []).filter((c) => stance(c.owner) !== 'friend').length}</div></div>
+      </div>
+      <span class="lbl">Cargo at last save</span>${cargo}`;
+  }
+
+  function pageRadar(body) {
+    const s = live?.ship;
+    const seg = `<div class="radar-top"><span class="lbl">${esc(sectorTitle(s?.sectorMacro ?? mySector()).toUpperCase())}</span><span class="seg" role="group" aria-label="Radar range">${[10, 25, 50]
+      .map((r) => `<button type="button" class="seg-b" data-range="${r}" aria-pressed="${r === radarKm}">${r} KM</button>`).join('')}</span></div>`;
+    if (!s) return seg + needLive('The radar');
+    const w = Math.max(200, body.clientWidth), h = Math.max(160, body.clientHeight - 44);
+    return `${seg}<svg class="radar" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Radar round your ship, north up">${radarSvg(s, w, h)}</svg>`;
+  }
+
+  function pageEnemies() {
+    const s = live?.ship;
+    if (!s) return needLive('The enemy list');
+    const list = live.hostiles ?? [];
+    if (!list.length) return '<span style="font:700 20px var(--head);color:var(--teal)">NO ENEMIES WITHIN 50 KM</span>';
+    const h = list[0];
+    const dy = Number.isFinite(h.y) && Number.isFinite(s.y) ? (h.y - s.y) / 1000 : null;
+    const within10 = list.filter((x) => x.dist < 10000).length;
+    return `<div class="h"><span style="color:#FF9C90">NEAREST</span><span class="num" style="font-size:16px">${km(h.dist)} km</span></div>
+      <span style="font:700 21px/1.15 var(--head);color:var(--bright)">${esc(h.name)}</span><span class="muted">${esc(factionName(h.owner))}</span>
+      <div class="grid3">
+        <div><div class="lbl">Class</div><div class="num">${esc(h.cls.replace('ship_', '').toUpperCase())}</div></div>
+        <div><div class="lbl">Height</div><div class="num">${dy === null ? '–' : (dy >= 0 ? '+' : '') + dy.toFixed(1) + ' km'}</div></div>
+        <div><div class="lbl">≤ 10 km / 50</div><div class="num" style="color:${within10 ? RED : AMBER}">${within10} / ${list.length}</div></div>
+      </div>
+      <ol class="list">${list.slice(1, 7).map((x) => `<li><button type="button" data-goto="${esc(s.sectorMacro)}" data-x="${x.x}" data-z="${x.z}"><span class="t">${esc(x.name)}</span><span class="d ${x.dist < 10000 ? 'red' : 'amber'}">${km(x.dist)} km</span><span class="s">${esc(factionName(x.owner))} · ${esc(x.cls.replace('ship_', '').toUpperCase())}</span></button></li>`).join('')}</ol>
+      <button class="key" type="button" data-goto="${esc(s.sectorMacro)}" data-x="${h.x}" data-z="${h.z}">SHOW ON MAP</button>`;
+  }
+
+  function pageNear() {
+    const s = live?.ship;
+    if (!s) return needLive('Ships near you');
+    const ct = live.contacts ?? [];
+    if (!ct.length) return '<p class="muted">No other ships within 25 km.</p>';
+    return `<ol class="list">${ct.slice(0, 14).map((c) => {
+      const st = stance(c.owner);
+      return `<li><button type="button" data-goto="${esc(s.sectorMacro)}" data-x="${c.x}" data-z="${c.z}"><span class="t">${esc(c.name)}</span><span class="d ${st === 'friend' ? 'blue' : 'grey'}">${km(c.dist)} km</span><span class="s">${esc(factionName(c.owner))} · ${st}</span></button></li>`;
+    }).join('')}</ol>`;
+  }
+
+  function pageFleet() {
+    const lf = liveFleet();
+    if (!lf) return needLive('Your fleet\'s danger list');
+    const by = ownedBy(lf);
+    const flying = myShip().code;
+    const ft = lf.threats.filter((t) => t.near !== flying);
+    const owned = lf.owned.length;
+    if (!ft.length) return `<span style="font:700 18px var(--head);color:var(--teal)">ALL ${owned} SAFE</span><p class="muted">No enemies within 50 km of your other ships and stations.</p>`;
+    return `<ol class="list">${ft.slice(0, 14).map((t) => {
+      const o = by.get(t.near);
+      return `<li><button type="button" data-goto="${esc(o?.sectorMacro ?? '')}" data-x="${t.x}" data-z="${t.z}"><span class="t">${esc(o?.name || t.near)} ← ${esc(factionName(t.owner))}</span><span class="d ${t.dist < 10000 ? 'red' : 'amber'}">${km(t.dist)} km</span><span class="s">${esc(t.name)} · ${esc(o?.sector ?? '')}</span></button></li>`;
+    }).join('')}</ol>`;
+  }
+
+  function pageLog() {
+    return `<ol class="log">${log.length ? log.slice(0, 30).map((e) => `<li><time>${e.t}</time><span class="${e.cls}">${esc(e.msg)}</span></li>`).join('')
+      : '<li class="empty">Nothing yet. Enemies, hits, sector changes and saves show here.</li>'}</ol>`;
+  }
+
+  function renderPanels() {
+    const host = $('mfds');
+    if (!host.children.length) {
+      host.innerHTML = [0, 1, 2].map((i) => `<section class="card mfd" data-panel="${i}">
+        <div class="mfd-head"><button type="button" class="mfd-nav" data-dir="-1" aria-label="Previous page">‹</button>
+          <div class="mfd-title"><span class="mfd-name"></span><span class="mfd-dots"></span></div>
+          <button type="button" class="mfd-nav" data-dir="1" aria-label="Next page">›</button></div>
+        <div class="mfd-body"></div></section>`).join('');
+    }
+    for (const panel of host.children) {
+      const i = Number(panel.dataset.panel);
+      const page = PAGES[mfdPages[i]];
+      panel.querySelector('.mfd-name').textContent = page;
+      setHTML(panel.querySelector('.mfd-dots'), PAGES.map((_, n) => `<i class="${n === mfdPages[i] ? 'on' : ''}"></i>`).join(''));
+      const body = panel.querySelector('.mfd-body');
+      const html = page === 'SHIP' ? pageShip() : page === 'RADAR' ? pageRadar(body) : page === 'ENEMIES' ? pageEnemies()
+        : page === 'NEAR ME' ? pageNear() : page === 'FLEET' ? pageFleet() : pageLog();
+      setHTML(body, html);
+      panel.classList.toggle('alert', page === 'ENEMIES' && (live?.hostiles ?? []).some((h) => h.dist < 10000));
+    }
+  }
+
+  function renderBanks() {
+    if (!keys) void loadKeys();
+    const host = $('banks');
+    setHTML(host, BANKS.map(([title, list]) => `<section class="bank"><div class="bank-title">${title}</div><div class="bank-keys">${list.map(([label, kind, id, how]) => {
+      const c = controlOf(kind, id);
+      const k = keyOf(c);
+      const tip = `${c?.name ?? id}${k ? ' · ' + k : ' · no key'}${how === 'hold' ? ' · hold' : how === 'confirm' ? ' · hold for a second' : ''}`;
+      return `<button type="button" class="deck-key${how ? ' ' + how : ''}" data-kind="${kind}" data-id="${id}" data-how="${how ?? ''}" title="${esc(tip)}"${keys && !k ? ' disabled' : ''}>
+        <span>${label}</span><small>${keys ? esc(k || 'NO KEY') : '…'}</small><i class="fill"></i></button>`;
+    }).join('')}</div></section>`).join(''));
+  }
+
+  function renderCockpit() {
+    renderPanels();
+    renderBanks();
+  }
+
+
+  /** The radar's contents for an SVG of w × h pixels: you in the middle, north up. */
+  function radarSvg(s, w, h) {
+    const macro = s.sectorMacro;
+    const cx = w / 2, cy = h / 2, R = Math.max(40, Math.min(w, h) / 2 - 22), scale = R / radarKm;
+    const model = sectorModel(macro);
+    const you = model.you ?? { x: s.x, z: s.z };
+    const out = [];
+    out.push(`<g fill="none" stroke="#1F2A36" stroke-width="1.5">${[1 / 3, 2 / 3, 1].map((f) => `<circle cx="${cx}" cy="${cy}" r="${R * f}"/>`).join('')}<path d="M${cx} ${cy - R}V${cy + R}M${cx - R} ${cy}H${cx + R}"/></g>`);
+    for (const f of [1 / 3, 2 / 3, 1]) out.push(`<text x="${cx + 4}" y="${cy - R * f - 4}" fill="#56626F" font-family="Consolas" font-size="11">${Math.round(radarKm * f)} km</text>`);
+    const labels = [];
+    const items = model.objects.filter((o) => o.shape !== 'you').map((o) => {
+      const dx = (o.pos.x - you.x) / 1000, dz = (o.pos.z - you.z) / 1000;
+      return { o, dx, dz, d: Math.hypot(dx, dz) };
+    }).sort((a, b) => b.d - a.d);
+    for (const { o, dx, dz, d } of items) {
+      let x = cx + dx * scale, y = cy - dz * scale;
+      const outside = d > radarKm;
+      if (outside) {
+        if (o.shape !== 'gate' && o.shape !== 'enemy') continue;
+        x = cx + (dx / d) * R; y = cy - (dz / d) * R; // pinned to the edge
+      }
+      const c = o.colour, op = outside ? ' opacity=".55"' : '';
+      const tri = (r) => `<path d="M${x} ${y - r}L${x + r * 0.87} ${y + r * 0.6}L${x - r * 0.87} ${y + r * 0.6}Z" fill="${c}"${op}/>`;
+      if (o.shape === 'enemy' || o.shape === 'enemyOld') out.push(tri(8));
+      else if (o.shape === 'contact') out.push(tri(5));
+      else if (o.shape === 'gate') out.push(`<path d="M${x} ${y - 7}L${x + 7} ${y}L${x} ${y + 7}L${x - 7} ${y}Z" fill="${AMBER}"${op}/>`);
+      else if (o.shape === 'ownShip') out.push(`<circle cx="${x}" cy="${y}" r="5" fill="${TEAL}"/>`);
+      else if (o.shape === 'ownStation') out.push(`<rect x="${x - 7}" y="${y - 7}" width="14" height="14" fill="none" stroke="${TEAL}" stroke-width="2.5"/>`);
+      else {
+        const stroke = o.outline ? ` stroke="${o.outline}" stroke-width="2"` : '';
+        out.push(o.shape === 'defence'
+          ? `<path d="M${x - 7} ${y}L${x - 3.5} ${y - 6}L${x + 3.5} ${y - 6}L${x + 7} ${y}L${x + 3.5} ${y + 6}L${x - 3.5} ${y + 6}Z" fill="${c}" fill-opacity=".8"${stroke}/>`
+          : `<rect x="${x - 5}" y="${y - 5}" width="10" height="10" fill="${c}" fill-opacity=".8"${stroke}/>`);
+      }
+      const name = o.label || o.title?.split(' · ')[0] || '';
+      if (o.shape === 'gate') labels.push({ x, y, text: o.label, colour: AMBER, pri: 1 });
+      // The game's own distance is in 3D; prefer it to the flat one.
+      else if (o.shape === 'enemy' && !outside) labels.push({ x, y, text: `${name} · ${(Number.isFinite(o.pos.dist) ? o.pos.dist / 1000 : d).toFixed(1)} km`, colour: '#FF9C90', pri: 3, d });
+      else if ((o.shape === 'station' || o.shape === 'defence' || o.shape === 'ownStation' || o.shape === 'ownShip') && !outside) labels.push({ x, y, text: name, colour: o.shape.startsWith('own') ? TEAL : MUTED, pri: 2, d });
+    }
+    // Nearest enemies and stations get labels; skip ones that would overlap.
+    labels.sort((a, b) => b.pri - a.pri || (a.d ?? 0) - (b.d ?? 0));
+    const placed = [];
+    for (const l of labels.slice(0, 18)) {
+      const lx = l.x + 10, ly = l.y + 4;
+      if (placed.some((p) => Math.abs(p.y - ly) < 14 && Math.abs(p.x - lx) < 150)) continue;
+      placed.push({ x: lx, y: ly });
+      out.push(`<text x="${lx}" y="${ly}" fill="${l.colour}" font-family="Bahnschrift" font-size="13" paint-order="stroke" stroke="#111821" stroke-width="3">${esc(l.text)}</text>`);
+    }
+    out.push(`<path d="M${cx} ${cy - 11}L${cx + 8} ${cy + 9}L${cx} ${cy + 4}L${cx - 8} ${cy + 9}Z" fill="${TEAL}"/>`);
+    return out.join('');
+  }
+
+  // ---- FLEET ---------------------------------------------------------------
+
+  function renderFleet() {
+    const lf = liveFleet();
+    const liveOwned = lf ? new Map(lf.owned.map((o) => [o.code, o])) : new Map();
+    const danger = lf ? new Set(lf.threats.map((t) => t.near)) : new Set((save?.threats ?? []).map((t) => [...(save?.ships ?? []), ...(save?.stations ?? [])].find((x) => x.id === t.near)?.code));
+    const ships = save?.ships ?? [];
+    const flying = myShip().code;
+    const stats = [
+      ['Ships', ships.length, ''],
+      ['Stations', save?.stations?.length ?? 0, ''],
+      ['Credits', save ? fmt(save.player.money) : '–', 'amber'],
+      [lf ? 'Enemy near · live' : 'Enemy near · at last save', [...danger].filter(Boolean).length, [...danger].some(Boolean) ? 'red' : 'teal']
+    ];
+    setHTML($('fleet-stats'), stats.map(([l, v, c]) => `<div><span class="lbl">${l}</span><span class="num ${c}">${v}</span></div>`).join(''));
+    setHTML($('fleet-rows'), ships.length
+      ? ships.map((t) => {
+          const lo = liveOwned.get(t.code);
+          const sector = lo?.sectorMacro ?? t.sectorMacro;
+          const chip = t.code === flying ? '<span class="chip teal">YOU</span>'
+            : danger.has(t.code) ? '<span class="chip red">ENEMY NEAR</span>'
+            : `<span class="chip ${/dock/i.test(t.status) ? 'amber' : 'blue'}">${esc((t.status || 'Idle').toUpperCase())}</span>`;
+          const cargo = t.cargo.length ? `${fmt(t.cargo.reduce((a, c) => a + c.amount, 0))}<div class="sub">${esc(t.cargo[0].name)}${t.cargo.length > 1 ? ` +${t.cargo.length - 1}` : ''}</div>` : '<span class="muted">–</span>';
+          const pos = lo ? { x: lo.x, z: lo.z } : t.pos;
+          return `<tr data-sector="${esc(sector)}" data-x="${pos?.x ?? ''}" data-z="${pos?.z ?? ''}">
+            <td><div class="name">${esc(lo?.name || t.name || t.code)}</div>${lo?.name || t.name ? `<div class="sub">${esc(t.code)}</div>` : ''}</td>
+            <td class="muted">${esc(t.label)}</td>
+            <td>${chip}${t.dockedAtName ? `<div class="sub">at ${esc(t.dockedAtName)}</div>` : ''}</td>
+            <td>${esc(lo?.sector || sectorTitle(sector))}</td>
+            <td class="n">${cargo}</td>
+            <td class="r n ${hullClass(lo?.hull)}">${pct(lo?.hull)}</td>
+            <td class="r n">${pct(lo?.shield)}</td></tr>`;
+        }).join('')
+      : `<tr><td colspan="7" class="muted">${save ? 'No ships yet.' : 'Reading your save…'}</td></tr>`);
+  }
+
+  // ---- EMPIRE --------------------------------------------------------------
+
+  const stationInfo = new Map(); // code -> /api/station reply, or 'loading'
+  function moduleKind(m) {
+    m = m.toLowerCase();
+    if (m.startsWith('prod_')) return 'Production';
+    if (m.startsWith('storage_')) return 'Storage';
+    if (/^(dock|pier)/.test(m)) return 'Dock';
+    if (m.startsWith('hab_')) return 'Habitation';
+    if (/^defen[cs]e/.test(m)) return 'Defence';
+    if (/^(struct|conn)/.test(m)) return 'Connection';
+    if (m.startsWith('buildmodule')) return 'Build';
+    if (/^(proc|processing)_/.test(m)) return 'Processing';
+    if (m.startsWith('welfare')) return 'Welfare';
+    if (m.startsWith('landmarks_player_hq')) return 'Headquarters';
+    if (/^(radar|dish)/.test(m)) return 'Radar';
+    return 'Other';
+  }
+
+  function renderEmpire() {
+    const stations = save?.stations ?? [];
+    const lf = liveFleet();
+    const liveOwned = lf ? new Map(lf.owned.map((o) => [o.code, o])) : new Map();
+    const threats = lf ? lf.threats : [];
+    if (!stations.length) { setHTML($('stations'), `<section class="card"><span class="muted">${save ? 'You own no stations yet.' : 'Reading your save…'}</span></section>`); return; }
+    setHTML($('stations'), stations.map((st) => {
+      const lo = liveOwned.get(st.code);
+      const near = threats.filter((t) => t.near === st.code);
+      const badge = near.length ? `<span class="chip red">${near.length} ENEMY NEAR</span>`
+        : lo && lo.hull < 100 ? `<span class="chip amber">HULL ${pct(lo.hull)}</span>`
+        : `<span class="chip teal">${lo ? 'SAFE' : 'AT LAST SAVE'}</span>`;
+      const max = Math.max(1, ...st.cargo.map((c) => c.amount));
+      const wares = st.cargo.length
+        ? st.cargo.slice(0, 10).map((c) => `<div class="ware-row"><span>${esc(c.name)}</span><div class="meter"><i style="width:${(c.amount / max) * 100}%;background:${TEAL}"></i></div><span class="num">${fmt(c.amount)}</span></div>`).join('')
+        : '<span class="muted">Storage empty at last save.</span>';
+      let info = stationInfo.get(st.code);
+      if (!info) { stationInfo.set(st.code, 'loading'); fetch(`/api/station/${encodeURIComponent(st.code)}`).then((r) => (r.ok ? r.json() : null)).then((j) => { stationInfo.set(st.code, j ?? 'none'); renderTab(); }); }
+      let mods = '';
+      if (info && typeof info === 'object') {
+        const count = new Map();
+        for (const m of info.modules) count.set(moduleKind(m), (count.get(moduleKind(m)) ?? 0) + 1);
+        mods = `<span class="lbl">Modules · ${info.modules.length}</span><div class="mods">${[...count].sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span><b>${n}</b>${k}</span>`).join('')}</div>`;
+      }
+      return `<section class="card st-card">
+        <div class="st-head"><div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span class="lbl">${esc(st.label)}</span>
+          <span class="ck-name">${esc(lo?.name || st.name || st.code)}</span><span class="muted">${esc(st.code)} · ${esc(lo?.sector || st.sector)}</span></div>${badge}</div>
+        ${near.length ? `<div class="muted" style="color:#FF9C90">${near.slice(0, 4).map((t) => `${esc(t.name)} · ${km(t.dist)} km`).join('<br>')}</div>` : ''}
+        ${mods}
+        <span class="lbl">Storage</span>${wares}
+        <div><button class="key" type="button" data-sector="${esc(lo?.sectorMacro ?? st.sectorMacro)}" data-x="${lo?.x ?? st.pos?.x ?? ''}" data-z="${lo?.z ?? st.pos?.z ?? ''}">SHOW ON MAP</button></div>
+      </section>`;
+    }).join(''));
+  }
+
+  // ---- TRADE ---------------------------------------------------------------
+
+  let trade = null, tradeFor = null, tradeLoading = false;
+  const SHORT = { argon: 'ARG', antigone: 'ANT', hatikvah: 'HAT', teladi: 'TEL', ministry: 'MIN', scaleplate: 'SCA', paranid: 'PAR', holyorder: 'HOP',
+    split: 'ZYA', freesplit: 'FRF', fallensplit: 'FAF', court: 'CUR', terran: 'TER', pioneers: 'SEG', boron: 'BOR', buccaneers: 'BUC', loanshark: 'VIG',
+    scavenger: 'RIP', alliance: 'ALI', trinity: 'TRI', player: 'YOU' };
+
+  async function loadTrade() {
+    if (!save || tradeLoading || tradeFor === save.file + save.savedAt) return;
+    tradeLoading = true;
+    try {
+      const r = await fetch('/api/trade', { cache: 'no-store' });
+      const j = r.ok ? await r.json() : null;
+      if (j) {
+        // What each station mostly sells names it: "TEL Smart Chips Factory".
+        const product = new Map();
+        for (const o of j.offers) if (o.kind === 'sell') {
+          const p = product.get(o.station);
+          if (!p || o.amount > p.amount) product.set(o.station, o);
+        }
+        j.nameOf = (code) => {
+          const st = j.stations[code];
+          const p = product.get(code);
+          return `${SHORT[st.owner] ?? st.owner.slice(0, 3).toUpperCase()} ${st.kind === 'Factory' && p ? p.wareName + ' ' : ''}${st.kind}`;
+        };
+        trade = j;
+        tradeFor = save.file + save.savedAt;
+      }
+    } finally { tradeLoading = false; }
+    renderTab();
+  }
+
+  /** Jumps between sectors over gates and highways, from one sector to all (cached). */
+  const hopCache = new Map();
+  function hopsFrom(from) {
+    if (hopCache.has(from)) return hopCache.get(from);
+    const adj = new Map();
+    for (const l of galaxy?.links ?? []) {
+      if (!adj.has(l.a)) adj.set(l.a, []);
+      if (!adj.has(l.b)) adj.set(l.b, []);
+      adj.get(l.a).push(l.b); adj.get(l.b).push(l.a);
+    }
+    const dist = new Map([[from, 0]]);
+    const queue = [from];
+    while (queue.length) {
+      const m = queue.shift();
+      for (const n of adj.get(m) ?? []) if (!dist.has(n)) { dist.set(n, dist.get(m) + 1); queue.push(n); }
+    }
+    hopCache.set(from, dist);
+    return dist;
+  }
+  const hops = (a, b) => (a === b ? 0 : hopsFrom(a).get(b) ?? Infinity);
+
+  function renderTrade() {
+    if (!trade || tradeFor !== save?.file + save?.savedAt) {
+      void loadTrade();
+      if (!trade) { setHTML($('trade-rows'), `<tr><td colspan="8" class="muted">${save ? 'Reading trade offers…' : 'Reading your save…'}</td></tr>`); return; }
+    }
+    const maxJumps = Number($('trade-jumps').value);
+    const fromHere = $('trade-from').value === 'here';
+    const withEnemy = $('trade-enemy').checked;
+    const wareQ = $('trade-ware').value.trim().toLowerCase();
+    const here = mySector();
+    const ok = (o) => withEnemy || o.owner === 'player' || stance(o.owner) !== 'enemy';
+    const enemyOffers = trade.offers.filter((o) => !ok(o)).length;
+    const byWare = new Map();
+    for (const o of trade.offers) {
+      if (!ok(o) || (wareQ && !o.wareName.toLowerCase().includes(wareQ))) continue;
+      if (!byWare.has(o.ware)) byWare.set(o.ware, { sells: [], buys: [] });
+      byWare.get(o.ware)[o.kind === 'sell' ? 'sells' : 'buys'].push(o);
+    }
+    const runs = [];
+    for (const { sells, buys } of byWare.values()) {
+      const s8 = sells.filter((s) => !fromHere || (here && hops(here, s.sectorMacro) <= 3)).sort((a, b) => a.price - b.price).slice(0, 10);
+      const b8 = buys.sort((a, b) => b.price - a.price).slice(0, 10);
+      for (const s of s8) for (const b of b8) {
+        if (b.price <= s.price || b.station === s.station) continue;
+        const j = hops(s.sectorMacro, b.sectorMacro);
+        if (j > maxJumps) continue;
+        const units = Math.min(s.amount, b.amount);
+        runs.push({ s, b, j, units, profit: units * (b.price - s.price) });
+      }
+    }
+    runs.sort((x, y) => y.profit - x.profit);
+    const where = (o) => `<div>${esc(trade.nameOf(o.station))}</div><div class="sub">${esc(o.station)} · ${esc(sectorTitle(o.sectorMacro))}</div>`;
+    const cr = (n) => n.toLocaleString('en-GB', { maximumFractionDigits: n < 100 ? 2 : 0 });
+    setHTML($('trade-rows'), runs.length
+      ? runs.slice(0, 60).map((r) => `<tr data-sector="${esc(r.s.sectorMacro)}">
+          <td class="name">${esc(r.s.wareName)}</td><td>${where(r.s)}</td><td class="r n">${cr(r.s.price)}</td>
+          <td>${where(r.b)}</td><td class="r n">${cr(r.b.price)}</td><td class="r n">${fmt(r.units)}</td>
+          <td class="r n">${Number.isFinite(r.j) ? r.j : '–'}</td><td class="r n teal">${fmt(r.profit)} Cr</td></tr>`).join('')
+      : '<tr><td colspan="8" class="muted">No profitable runs with these filters.</td></tr>');
+    const best = new Map();
+    for (const r of runs) if (!best.has(r.s.ware)) best.set(r.s.ware, r);
+    setHTML($('trade-wares'), [...best.values()].sort((a, b) => (b.b.price - b.s.price) / b.s.price - (a.b.price - a.s.price) / a.s.price).slice(0, 30).map((r) => {
+      const m = (r.b.price - r.s.price) / r.s.price * 100;
+      return `<li><button type="button" data-ware="${esc(r.s.wareName)}"><span class="t">${esc(r.s.wareName)}</span><span class="d teal">+${m.toFixed(0)}%</span><span class="s">${cr(r.s.price)} → ${cr(r.b.price)} Cr · ${Number.isFinite(r.j) ? r.j + ' jumps' : ''}</span></button></li>`;
+    }).join('') || '<li class="empty">None.</li>');
+    const stationsN = Object.keys(trade.stations).length;
+    $('trade-when').textContent = `SAVE ${trade.saveFile.replace(/\.xml(\.gz)?$/, '').toUpperCase()}`;
+    setHTML($('trade-summary'), `<h2 class="h">ABOUT THESE PRICES</h2>
+      <div class="grid3"><div><div class="lbl">Offers</div><div class="num">${fmt(trade.offers.length)}</div></div>
+      <div><div class="lbl">Stations</div><div class="num">${fmt(stationsN)}</div></div>
+      <div><div class="lbl">Runs</div><div class="num teal">${fmt(runs.length)}</div></div></div>
+      <p class="muted" style="margin:0">Buy and sell offers at stations in sectors you know, from your latest save, so they're as old as the save. Units are what the seller has and the buyer wants; your hold may take less. Jumps count gates and highways.</p>
+      ${withEnemy ? '' : `<p class="muted" style="margin:0">${fmt(enemyOffers)} offers at stations of factions you're at −10 or worse with are left out: they may refuse you.</p>`}
+      <p class="muted" style="margin:0">Tap a run to see its sector on the map.</p>`);
+  }
+
+  // ---- FACTIONS ------------------------------------------------------------
+
+  function renderFactions() {
+    const list = save?.factions ?? [];
+    setHTML($('factions'), list.length
+      ? list.map((f) => {
+          const v = f.standing;
+          const st = f.id === 'xenon' || f.id === 'khaak' ? 'enemy' : v >= 10 ? 'friend' : v <= -10 ? 'enemy' : 'neutral';
+          const col = { friend: BLUE, enemy: RED, neutral: GREY }[st];
+          const w = Math.max(Math.abs(v) / 30 * 50, 0.6);
+          return `<div class="rep"><span>${esc(f.name)}</span>
+            <div class="track"><i style="background:${col};${v >= 0 ? 'left' : 'right'}:50%;width:${w}%"></i></div>
+            <span class="num" style="color:${col}">${v > 0 ? '+' : ''}${v}</span><span class="chip ${st === 'friend' ? 'blue' : st === 'enemy' ? 'red' : 'grey'}" style="text-align:center">${st.toUpperCase()}</span></div>`;
+        }).join('')
+      : `<span class="muted">${save ? 'Your save lists no standings.' : 'Reading your save…'}</span>`);
+    setHTML($('factions-note'), 'The save only lists factions whose standing has changed, so any faction missing here is at 0. +10 or better is a friend (blue on the map), −10 or worse an enemy (red): their ships and stations may attack you, and their stations may refuse to trade or let you dock.');
+  }
+
+  // ---- KEYS ----------------------------------------------------------------
+  // Your bindings from inputmap.xml. Tap a keyboard key to change it, + to add one. X4 writes this file back when it
+  // closes, so changes are only allowed while it isn't running; every change backs the file up first.
+
+  let keysSection = 'ALL';
+  let editing = null; // { kind, id, oldCode, name }
+
+  function clashesOf(list) {
+    // A keyboard key bound to two controls in the same section.
+    const seen = new Map();
+    for (const c of list) for (const b of c.bindings) if (b.source === 'KEYBOARD') {
+      const k = `${c.section}|${b.code}`;
+      seen.set(k, [...(seen.get(k) ?? []), c]);
+    }
+    const out = new Map();
+    for (const [k, cs] of seen) if (cs.length > 1) for (const c of cs) out.set(`${c.kind}|${c.id}|${k.split('|')[1]}`, cs.filter((x) => x !== c).map((x) => x.name));
+    return out;
+  }
+
+  function renderKeys() {
+    if (!keys) { void loadKeys(); setHTML($('keys-rows'), '<tr><td colspan="4" class="muted">Reading your key bindings…</td></tr>'); return; }
+    const all = keys.controls;
+    const clashes = clashesOf(all);
+    const sections = [...new Set(all.map((c) => c.section))];
+    setHTML($('keys-sections'), ['ALL', ...sections].map((s) => {
+      const n = s === 'ALL' ? all.length : all.filter((c) => c.section === s).length;
+      return `<li><button type="button" data-section="${esc(s)}" class="${s === keysSection ? 'on' : ''}"><span class="t">${esc(s === 'ALL' ? 'Everything' : s)}</span><span class="d">${n}</span></button></li>`;
+    }).join(''));
+
+    const q = $('keys-search').value.trim().toLowerCase();
+    const onDeck = $('keys-deck').checked, noKey = $('keys-unbound').checked, clashOnly = $('keys-clash').checked;
+    const list = all.filter((c) => (keysSection === 'ALL' || c.section === keysSection)
+      && (!onDeck || DECK_IDS.has(c.id))
+      && (!noKey || !c.bindings.some((b) => b.source === 'KEYBOARD'))
+      && (!clashOnly || c.bindings.some((b) => clashes.has(`${c.kind}|${c.id}|${b.code}`)))
+      && (!q || c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q) || c.bindings.some((b) => b.label.toLowerCase() === q || b.label.toLowerCase().includes(q))));
+    $('keys-count').textContent = `${list.length} OF ${all.length}`;
+
+    const locked = keys.gameRunning;
+    const banner = $('keys-banner');
+    banner.hidden = !locked;
+    banner.textContent = locked ? 'X4 is running. It writes this file back when it closes, so changes made now would be lost: close X4 to change keys. You can still look.' : '';
+
+    const chips = (c, src) => c.bindings.filter((b) => src.test(b.source)).map((b) => `<span class="kchip">${esc(b.label)}</span>`).join('') || '<span class="muted">–</span>';
+    setHTML($('keys-rows'), list.length ? list.map((c) => {
+      const kb = c.bindings.filter((b) => b.source === 'KEYBOARD');
+      const isEdit = editing && editing.kind === c.kind && editing.id === c.id;
+      let kcell;
+      if (isEdit) {
+        kcell = `<span class="kchip listening">PRESS A KEY…</span><button type="button" class="kbtn" data-cancel="1">CANCEL</button>${editing.oldCode ? '<button type="button" class="kbtn red" data-remove="1">REMOVE KEY</button>' : ''}`;
+      } else {
+        kcell = kb.map((b) => {
+          const clash = clashes.get(`${c.kind}|${c.id}|${b.code}`);
+          return `<button type="button" class="kchip${clash ? ' clash' : ''}" data-edit="${esc(b.code)}" ${locked ? 'disabled' : ''} title="${clash ? esc('Also: ' + clash.join(', ')) : 'Change this key'}">${esc(b.label)}</button>`;
+        }).join('') + (c.kind !== 'range' && !locked ? '<button type="button" class="kbtn" data-add="1" title="Add a key">+</button>' : '') + (!kb.length && locked ? '<span class="muted">–</span>' : '');
+      }
+      const tag = c.kind === 'state' ? '<span class="tag">HOLD</span>' : c.kind === 'range' ? '<span class="tag">AXIS</span>' : '';
+      return `<tr data-kind="${c.kind}" data-id="${esc(c.id)}" class="${isEdit ? 'editing' : ''}">
+        <td><div class="kname">${esc(c.name)} ${tag}${DECK_IDS.has(c.id) ? '<span class="tag teal">DECK</span>' : ''}</div><div class="sub">${esc(c.section)}</div></td>
+        <td class="kcell">${kcell}</td><td>${chips(c, /^JOY/)}</td><td>${chips(c, /^MOUSE/)}</td></tr>`;
+    }).join('') : '<tr><td colspan="4" class="muted">Nothing matches.</td></tr>');
+
+    const bound = all.filter((c) => c.bindings.some((b) => b.source === 'KEYBOARD')).length;
+    setHTML($('keys-status'), `<h2 class="h">YOUR BINDINGS</h2>
+      <div class="ck-row"><span class="chip ${locked ? 'amber' : 'teal'}">${locked ? 'X4 RUNNING · READ ONLY' : 'X4 CLOSED · CAN CHANGE'}</span></div>
+      <div class="grid3"><div><div class="lbl">Controls</div><div class="num">${all.length}</div></div><div><div class="lbl">With a key</div><div class="num">${bound}</div></div><div><div class="lbl">Clashes</div><div class="num ${clashes.size ? 'amber' : ''}">${new Set([...clashes.keys()].map((k) => k.split('|').slice(0, 2).join('|'))).size}</div></div></div>
+      <p class="muted" style="margin:0">${esc(keys.file)}${keys.modified ? ` · changed ${new Date(keys.modified).toLocaleString('en-GB')}` : ''}</p>
+      <p class="muted" style="margin:0">A key "used twice" is bound to two controls in the same section; some of those are on purpose (the game uses them in different places).</p>`);
+    setHTML($('keys-backups'), keys.backups.length ? keys.backups.map((b) => `<li><button type="button" data-restore="${esc(b.name)}" ${locked ? 'disabled' : ''}><span class="t">${b.name === 'inputmap-as-found.xml' ? 'As Vantage first found them' : new Date(b.at).toLocaleString('en-GB')}</span><span class="d teal">PUT BACK</span><span class="s">${esc(b.name)}</span></button></li>`).join('')
+      : '<li class="empty">None yet. Vantage backs up your bindings before its first change.</li>');
+  }
+
+  async function saveKey(newCode) {
+    const e = editing;
+    editing = null;
+    const { result, message } = await post('/api/keys/edit', { kind: e.kind, id: e.id, oldCode: e.oldCode, newCode });
+    if (result === 'ok') toast(newCode ? `Saved: ${e.name}. Your old bindings are backed up.` : `Removed the key from ${e.name}.`, 'teal');
+    else toast(result === 'gamerunning' ? 'X4 is running: close it to change keys.' : `Not saved: ${message ?? result}`, 'red');
+    await loadKeys(true);
+  }
+
+  // ---- loop ----------------------------------------------------------------
+
+  function renderTab() {
+    const p = save?.playSeconds;
+    $('played').textContent = Number.isFinite(p) && p > 0 ? `${Math.floor(p / 3600)}h ${String(Math.floor((p % 3600) / 60)).padStart(2, '0')}m` : '–';
+    if (tab === 'COCKPIT') { void loadKeys(); renderCockpit(); }
+    else if (tab === 'FLEET') renderFleet();
+    else if (tab === 'EMPIRE') renderEmpire();
+    else if (tab === 'TRADE') renderTrade();
+    else if (tab === 'FACTIONS') renderFactions();
+    else if (tab === 'KEYS') { void loadKeys(); renderKeys(); }
+  }
+
+  // ---- wiring --------------------------------------------------------------
+
+  for (const b of document.querySelectorAll('.tab[data-tab]')) b.addEventListener('click', () => showTab(b.dataset.tab));
+  for (const id of ['trade-jumps', 'trade-from', 'trade-enemy']) $(id).addEventListener('change', renderTab);
+  $('trade-ware').addEventListener('input', renderTab);
+  $('trade-wares').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ware]');
+    if (b) { $('trade-ware').value = b.dataset.ware; renderTab(); }
+  });
+  for (const id of ['page-FLEET', 'page-EMPIRE', 'page-TRADE']) {
+    $(id).addEventListener('click', (e) => {
+      const el = e.target.closest('[data-sector]');
+      if (!el) return;
+      const x = el.getAttribute('data-x'), z = el.getAttribute('data-z');
+      goMap(el.getAttribute('data-sector'), x !== null && x !== '' ? { x: Number(x), z: Number(z) } : undefined);
+    });
+  }
+  // Cockpit panels: flip pages, radar range, jump to the map.
+  $('mfds').addEventListener('click', (e) => {
+    const nav = e.target.closest('.mfd-nav');
+    if (nav) {
+      const i = Number(nav.closest('.mfd').dataset.panel);
+      mfdPages[i] = (mfdPages[i] + Number(nav.dataset.dir) + PAGES.length) % PAGES.length;
+      localStorage.setItem('vantage.mfd', JSON.stringify(mfdPages));
+      return renderTab();
+    }
+    const r = e.target.closest('[data-range]');
+    if (r) { radarKm = Number(r.dataset.range); localStorage.setItem('vantage.radarKm', String(radarKm)); return renderTab(); }
+    const g = e.target.closest('[data-goto]');
+    if (g) goMap(g.dataset.goto, { x: Number(g.dataset.x), z: Number(g.dataset.z) });
+  });
+
+  // Deck keys: a tap presses; 'hold' keys stay down while touched; 'confirm' keys fire after a one-second hold.
+  let holding = null;
+  $('banks').addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('.deck-key');
+    if (!b || b.disabled) return;
+    e.preventDefault();
+    b.setPointerCapture?.(e.pointerId);
+    b.classList.add('down');
+    if (b.dataset.how === 'hold') { holding = { b }; void press(b, 'down'); }
+    else if (b.dataset.how === 'confirm') holding = { b, timer: setTimeout(() => { holding = null; b.classList.remove('down'); void press(b, 'tap'); }, 1000) };
+    else holding = { b };
+  });
+  const letGo = (e, cancelled) => {
+    if (!holding) return;
+    const { b, timer } = holding;
+    holding = null;
+    b.classList.remove('down');
+    if (b.dataset.how === 'hold') void press(b, 'up');
+    else if (b.dataset.how === 'confirm') { clearTimeout(timer); if (!cancelled) toast('Hold QUICKLOAD for a second to load.', 'amber'); }
+    else if (!cancelled && e.target.closest?.('.deck-key') === b) void press(b, 'tap');
+  };
+  $('banks').addEventListener('pointerup', (e) => letGo(e, false));
+  $('banks').addEventListener('pointercancel', (e) => letGo(e, true));
+  $('banks').addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Keys tab.
+  $('keys-sections').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-section]');
+    if (b) { keysSection = b.dataset.section; renderTab(); }
+  });
+  for (const id of ['keys-deck', 'keys-unbound', 'keys-clash']) $(id).addEventListener('change', renderTab);
+  $('keys-search').addEventListener('input', renderTab);
+  $('keys-rows').addEventListener('click', (e) => {
+    const row = e.target.closest('tr[data-id]');
+    if (!row) return;
+    const c = controlOf(row.dataset.kind, row.dataset.id);
+    if (e.target.closest('[data-cancel]')) { editing = null; return renderTab(); }
+    if (e.target.closest('[data-remove]')) return void saveKey(null);
+    const edit = e.target.closest('[data-edit]'), add = e.target.closest('[data-add]');
+    if ((edit || add) && c) { editing = { kind: c.kind, id: c.id, name: c.name, oldCode: edit ? edit.dataset.edit : null }; renderTab(); }
+  });
+  $('keys-backups').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-restore]');
+    if (!b || !confirm(`Put back the key bindings from ${b.dataset.restore}? Your current bindings are backed up first.`)) return;
+    const { result } = await post('/api/keys/restore', { name: b.dataset.restore });
+    toast(result === 'ok' ? 'Bindings put back.' : result === 'gamerunning' ? 'X4 is running: close it first.' : `Couldn't put it back (${result}).`, result === 'ok' ? 'teal' : 'red');
+    await loadKeys(true);
+  });
+  // Capturing a new key: the next key pressed (with Shift and/or Ctrl) becomes the binding.
+  window.addEventListener('keydown', (e) => {
+    if (!editing || tab !== 'KEYS') return;
+    if (/^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code)) return; // wait for the key that goes with them
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.altKey || e.metaKey) { toast("X4 binds keys with Shift and Ctrl only, not Alt or Windows.", 'amber'); return; }
+    const name = keys?.keymap?.[e.code];
+    if (!name) { toast("X4 can't use that key.", 'amber'); return; }
+    void saveKey(`INPUT_KEYCODE_${name}${e.shiftKey ? '_SHIFT' : ''}${e.ctrlKey ? '_CONTROL' : ''}`);
+  }, true);
+
+  window.addEventListener('resize', () => { if (tab === 'COCKPIT') renderTab(); });
+
+  showTab(tab);
+  setInterval(() => { watch(); renderTab(); }, 1000);
+})();

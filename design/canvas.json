@@ -1,0 +1,54 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Main.dc.html": {
+      "h": 720,
+      "is_interactive": true,
+      "title": "Vantage — second-screen deck (2560×720 / 32:9 style)",
+      "w": 1920,
+      "x": 0,
+      "y": 0
+    },
+    "Settings.dc.html": {
+      "h": 720,
+      "is_interactive": true,
+      "title": "Vantage — settings",
+      "w": 1920,
+      "x": 0,
+      "y": 840
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-12-15T23:50:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {
+    "about": {
+      "fill": "teal",
+      "size": 24,
+      "text": "VANTAGE: a second-screen command deck for X4: Foundations (single player).\n\nSAVE mode: reads your newest save in Documents\\Egosoft\\X4\\<id>\\save (gzipped XML): credits, fleet, stations, standings. Works today, no mods.\n\nLIVE mode: a small game-side mod streams ship telemetry (hull, shields, speed, target, orders) to the deck, like the LIVE badge on a Star Citizen dash.\n\nFleet, station and commander names here come from your own saves (SkyRL, RL Hub, Mr Beast…). Live numbers are demo values.",
+      "w": 620,
+      "x": 0,
+      "y": -627
+    },
+    "tabs": {
+      "fill": "gray",
+      "size": 24,
+      "text": "Tabs: COCKPIT · FLEET · EMPIRE · TRADE · FACTIONS. Click them in Play.\n\nButtons like BOOST, TRAVEL, AUTOPILOT, SCAN would press your own X4 keybinds (read from inputmap.xml), only while X4 is in front.",
+      "w": 560,
+      "x": 700,
+      "y": -420
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Settings.dc.html"
+  ],
+  "pages": [],
+  "title": "X4 companion dashboard"
+}

@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Vantage Link v7: the ship you fly, enemies within 50 km and other NPC ships within 25 km (every second),
+  and everything you own with enemies near it, plus the stations in your sector (every 3 seconds).
+  Positions are sector-relative x and z, in metres; every position line ends with y (height), also in metres,
+  then (v7) the ship's macro (not on station lines) and its yaw, pitch and roll, for the deck's 3D holograms.
+
+  Once a second, while the player is aboard a ship (flying it or not), it writes lines like these to the game's log:
+    VANTAGE|tick|<game seconds>|<line count>
+    VANTAGE|ship|<name>|<hull %>|<shield %>|<speed m/s>|<sector>|<x>|<z>|<sector macro>
+    VANTAGE|hostile|<name>|<owner>|<distance m>|<class>|<x>|<z>
+  Vantage reads the log as it grows. filter="error" is used because error-level lines are
+  written whenever the game runs with -logfile, without any other debug switches.
+
+  Version 1 showed .position is relative to each object's zone, so positions are now
+  converted into the player's sector with create_position.
+-->
+<mdscript name="VantageLink" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+    <cue name="Tick" instantiate="true" checkinterval="1s">
+      <conditions>
+        <!-- player.ship: the ship you are aboard, also when a crew pilot flies it (occupiedship is only the pilot seat). -->
+        <check_value value="player.ship"/>
+      </conditions>
+      <actions>
+        <set_value name="$ship" exact="player.ship"/>
+        <set_value name="global.$VantageCount" exact="if global.$VantageCount? then global.$VantageCount + 1 else 1"/>
+        <debug_text filter="error" text="'VANTAGE|tick|' + player.age + '|' + global.$VantageCount"/>
+        <create_position name="$p" object="$ship" space="$ship.sector"/>
+        <debug_text filter="error" text="'VANTAGE|ship|' + $ship.knownname + '|' + $ship.hullpercentage + '|' + $ship.shieldpercentage + '|' + $ship.speed + '|' + $ship.sector.knownname + '|' + $p.x + '|' + $p.z + '|' + $ship.sector.macro.id + '|' + $p.y + '|' + $ship.macro.id + '|' + $ship.rotation.yaw + '|' + $ship.rotation.pitch + '|' + $ship.rotation.roll"/>
+        <find_ship name="$hostiles" space="$ship.sector" multiple="true" recursive="true">
+          <match class="class.ship_xs" negate="true"/>
+          <match_relation_to faction="faction.player" relation="enemy" comparison="le"/>
+          <match_distance object="$ship" max="50km"/>
+        </find_ship>
+        <do_all exact="$hostiles.count" counter="$i">
+          <set_value name="$h" exact="$hostiles.{$i}"/>
+          <create_position name="$p" object="$h" space="$ship.sector"/>
+          <debug_text filter="error" text="'VANTAGE|hostile|' + $h.knownname + '|' + $h.owner.id + '|' + $ship.distanceto.{$h} + '|' + $h.class + '|' + $p.x + '|' + $p.z + '|' + $p.y + '|' + $h.macro.id + '|' + $h.rotation.yaw + '|' + $h.rotation.pitch + '|' + $h.rotation.roll"/>
+        </do_all>
+        <!-- Everyone else (friendly and neutral NPCs) within 25 km; not your own ships, not drones. -->
+        <find_ship name="$others" space="$ship.sector" multiple="true" recursive="true">
+          <match class="class.ship_xs" negate="true"/>
+          <match owner="faction.player" negate="true"/>
+          <match_relation_to faction="faction.player" relation="enemy" comparison="le" negate="true"/>
+          <match_distance object="$ship" max="25km"/>
+        </find_ship>
+        <do_all exact="$others.count" counter="$i">
+          <set_value name="$h" exact="$others.{$i}"/>
+          <create_position name="$p" object="$h" space="$ship.sector"/>
+          <debug_text filter="error" text="'VANTAGE|contact|' + $h.knownname + '|' + $h.owner.id + '|' + $ship.distanceto.{$h} + '|' + $h.class + '|' + $p.x + '|' + $p.z + '|' + $p.y + '|' + $h.macro.id + '|' + $h.rotation.yaw + '|' + $h.rotation.pitch + '|' + $h.rotation.roll"/>
+        </do_all>
+      </actions>
+    </cue>
+
+    <!-- Every 3 seconds, look around everything the player owns (not drones or laser towers)
+         for enemies within 50 km. One scan's lines are written together:
+           VANTAGE|fleet|<game seconds>
+           VANTAGE|owned|<code>|<name>|ship or station|<hull %>|<shield %>|<sector>|<sector macro>|<x>|<z>
+           VANTAGE|threat|<owner's code>|<name>|<faction>|<distance m>|<class>|<x>|<z>
+           VANTAGE|station|<code>|<name>|<faction>|<sector macro>|<x>|<z>   every station in your sector
+           VANTAGE|fleetend|<count of owned objects> -->
+    <cue name="Fleet" instantiate="true" checkinterval="3s">
+      <conditions>
+        <check_value value="player.galaxy"/>
+      </conditions>
+      <actions>
+        <!-- recursive (here and in every ship search): also ships docked at stations or carriers, which the search skips otherwise. -->
+        <find_ship name="$ships" owner="faction.player" space="player.galaxy" multiple="true" recursive="true">
+          <match class="class.ship_xs" negate="true"/>
+        </find_ship>
+        <find_station name="$stations" owner="faction.player" space="player.galaxy" multiple="true"/>
+        <debug_text filter="error" text="'VANTAGE|fleet|' + player.age"/>
+        <do_all exact="$ships.count" counter="$i">
+          <set_value name="$o" exact="$ships.{$i}"/>
+          <set_value name="$kind" exact="'ship'"/>
+          <include_actions ref="ReportOwned"/>
+        </do_all>
+        <do_all exact="$stations.count" counter="$i">
+          <set_value name="$o" exact="$stations.{$i}"/>
+          <set_value name="$kind" exact="'station'"/>
+          <include_actions ref="ReportOwned"/>
+        </do_all>
+        <!-- Every station in the sector you're in (factories, trade stations, defence platforms…). -->
+        <do_if value="player.entity.sector">
+          <find_station name="$here" space="player.entity.sector" multiple="true"/>
+          <do_all exact="$here.count" counter="$i">
+            <set_value name="$st" exact="$here.{$i}"/>
+            <create_position name="$p" object="$st" space="$st.sector"/>
+            <debug_text filter="error" text="'VANTAGE|station|' + $st.idcode + '|' + $st.knownname + '|' + $st.owner.id + '|' + $st.sector.macro.id + '|' + $p.x + '|' + $p.z + '|' + $p.y + '|' + $st.rotation.yaw + '|' + $st.rotation.pitch + '|' + $st.rotation.roll"/>
+          </do_all>
+        </do_if>
+        <debug_text filter="error" text="'VANTAGE|fleetend|' + ($ships.count + $stations.count)"/>
+      </actions>
+    </cue>
+
+    <!-- Report one owned object ($o, $kind) and the enemies within 50 km of it. -->
+    <library name="ReportOwned">
+      <actions>
+        <create_position name="$p" object="$o" space="$o.sector"/>
+        <debug_text filter="error" text="'VANTAGE|owned|' + $o.idcode + '|' + $o.knownname + '|' + $kind + '|' + $o.hullpercentage + '|' + $o.shieldpercentage + '|' + $o.sector.knownname + '|' + $o.sector.macro.id + '|' + $p.x + '|' + $p.z + '|' + $p.y + '|' + $o.macro.id + '|' + $o.rotation.yaw + '|' + $o.rotation.pitch + '|' + $o.rotation.roll"/>
+        <find_ship name="$near" space="$o.sector" multiple="true" recursive="true">
+          <match class="class.ship_xs" negate="true"/>
+          <match_relation_to faction="faction.player" relation="enemy" comparison="le"/>
+          <match_distance object="$o" max="50km"/>
+        </find_ship>
+        <do_all exact="$near.count" counter="$k">
+          <set_value name="$h" exact="$near.{$k}"/>
+          <create_position name="$p" object="$h" space="$o.sector"/>
+          <debug_text filter="error" text="'VANTAGE|threat|' + $o.idcode + '|' + $h.knownname + '|' + $h.owner.id + '|' + $o.distanceto.{$h} + '|' + $h.class + '|' + $p.x + '|' + $p.z + '|' + $p.y + '|' + $h.macro.id + '|' + $h.rotation.yaw + '|' + $h.rotation.pitch + '|' + $h.rotation.roll"/>
+        </do_all>
+      </actions>
+    </library>
+  </cues>
+
+</mdscript>

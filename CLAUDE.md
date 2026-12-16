@@ -1,0 +1,190 @@
+# RL-VANTAGE X4 APP
+
+Vantage is a second-screen command deck (companion app) for **X4: Foundations**, single player.
+It's an original, fan-made, free tool for the RL-Gaming community (rl-gaming.com). It isn't
+affiliated with Egosoft.
+
+## Status (2026-12-15)
+
+- **Design done.** The canvas is at https://claude.ai/artifact/GhhQYWo8F4Lj7GAL9MwXZZ
+  (slug `7f27bb52-d354-42ac-ae92-ac0b9bf93888`). Local copies are in `design/`:
+  - `design/Main.dc.html`: the deck, 1920×720, with tabs COCKPIT · FLEET · EMPIRE · TRADE · FACTIONS.
+  - `design/Settings.dc.html`: settings sections GENERAL · CONNECTION · LOOK AND LAYOUT ·
+    OVER THE GAME · KEYS · HELP AND ABOUT. There's no social or account section, because it's single player.
+  - The canvas is the source of truth. If it's edited there, re-pull before you build from these copies.
+- **Stack chosen:** Node + Electron, in TypeScript. Node 24 runs the `.ts` files directly, so there's no build step.
+  Write only syntax Node can strip: no enums, namespaces or parameter properties (`erasableSyntaxOnly`).
+- **Save reader done** (2026-12-16):
+  - `src/save/reader.ts` streams a save with saxes over gunzip.
+  - `src/gamedata/` reads the game's `.cat`/`.dat` archives to get real sector, ware and faction names.
+  - Run it with `npm run read-save` (`-- --list`, `-- save_003`, `-- --json`). Tests: `npm test`. Types: `npm run typecheck`.
+  - A 50 MB save takes about 10–12 s to read, so run it in the background, never on the UI thread.
+- **Map data done** (2026-12-16):
+  - `src/gamedata/map.ts` reads the galaxy layout from the game's map files: cluster positions, the sectors in each
+    cluster, zone offsets, gates and highways.
+  - The reader adds each object's position in its sector (zone offset plus its own `<offset>`; a docked ship takes its
+    carrier's or station's position).
+  - It also lists sector owners, discovered NPC stations (`knownto="player"`), hostile ships (standing ≤ -10, or
+    Xenon or Kha'ak; XS drones skipped), and threats: hostiles within 50 km of anything the player owns, warships first.
+- **MAP tab working** (2026-12-16). Run `npm run deck` and open http://127.0.0.1:8765/ (or the "deck" entry in
+  `.claude/launch.json`).
+  - `src/server/` is a local server (127.0.0.1 only). It serves `ui/`, `/api/galaxy`, `/api/save` and `/api/status`,
+    and streams `/api/live` as server-sent events. It re-reads the newest save when the game writes one.
+  - `src/map/layout.ts` places sectors on X4's flat-topped hex grid (10,000 km hexes). `src/live/snapshot.ts` groups
+    the log lines into one snapshot per game tick.
+  - `ui/map.js` has two views:
+    - Galaxy: hexes by owner, gates and highways, your things, threat rings.
+    - Sector: stations, gates (click one to go through), your ships, enemies live and at the last save, and
+      10/25/50 km rings round your ship. It follows your ship's sector by default.
+  - The side panel shows you, enemies near you (live), enemies near your things (from the save) and your fleet.
+- **Enemies near all your things** (2026-12-16, Vantage Link v3, written but not yet seen in game):
+  - Every 3 s the `Fleet` cue writes `fleet` / `owned` / `threat` / `fleetend` lines for every owned ship (not XS)
+    and station, with enemies within 50 km of each. `SnapshotBuilder` emits them as a `FleetScan` ('fleet' SSE event).
+  - The map uses the scan while it is under 10 s old (live positions, red triangles, "ENEMY NEAR" in the fleet
+    list), and falls back to the save otherwise. Clicking a list item zooms to 60 km around it.
+  - Unchecked: whether `$o.idcode` matches the save's `code`, and how long the scan takes with a big fleet.
+- **Friends, neutrals and foes** (v4, not yet seen in game): each tick also writes `contact` lines for non-hostile
+  NPC ships within 25 km of the flown ship (enemies stay at 50 km). The page colours them by the save's standings:
+  +10 or better is a friend (blue), -10 or worse an enemy (red), otherwise neutral (grey). Stations of enemy factions
+  get a red outline. Following your ship zooms to 60 km around it.
+- **Live stations** (v5, not yet seen in game): the 3-second fleet scan also writes a `station` line for every station
+  in the player's sector, with its in-game name, so defence platforms show as such (hexagon icon). The save is a
+  poor source for NPC stations: only about 60 are marked `knownto="player"` in the quicksave, and its station macros
+  are generic (a defence platform's is `station_gen_factory_base_01_macro`, hence "Factory").
+- **3D sector view** (2026-12-16): the 3D button on the map (remembered in localStorage).
+  - `ui/map3d.js` draws with three.js (MIT, npm `three`, served from node_modules at `/vendor/three/` through an
+    import map: nothing loads from the web).
+  - `sectorModel()` in `ui/map.js` lists what's in a sector, and both the 2D and 3D views draw from it.
+  - Height lines go from each icon down or up to the sector plane; rings sit at your ship's height. Icons keep
+    their size on screen. HTML labels; station names hide when zoomed out past 160 km.
+  - Controls (OrbitControls): one finger or left drag orbits, pinch or wheel zooms, two fingers or right drag
+    pans along the plane. TOP looks straight down. Click a gate to go through; hover or tap an icon for its tip.
+  - Heights come from Vantage Link v6 (y at the end of every position line). The save and map data have no
+    heights yet, so things known only from them sit on the plane.
+- **Holograms** (2026-12-16): the 3D view draws ship and station models, built at runtime from the player's own
+  install (MODELS button). Never ship or commit these meshes.
+  - `src/gamedata/models.ts` reads `.xmf` (header "XUMF": zlib chunks; kind 0 = vertices with the position first,
+    kind 30 = 16- or 32-bit indices) and component files (parts with offset, quaternion and parent). It takes
+    the lowest LOD per part and skips effects, glass, decals, interiors (`ref=` parts) and bounding boxes.
+  - Station build plans come from the save: `<construction><sequence><entry macro>` with offsets relative to the
+    station (`stationLayouts` in the reader; 1,457 stations in the quicksave).
+  - Server: `/api/model/macro/<macro>` and `/api/model/station/<code>` (packed mesh), `/api/station/<code>`.
+  - Vantage Link v7 adds the ship's macro and yaw/pitch/roll (radians, relative to the zone) to its lines.
+    Holograms keep at least ~34–70 px on screen and grow to real size up close; game space is left-handed,
+    so each hologram sits under a z-mirror.
+  - Unchecked in game: whether the headings point the right way (sign and order of yaw/pitch/roll).
+- **Crew pilot**: v7's per-second update uses `player.ship` (the ship you're aboard) instead of
+  `player.occupiedship` (only the pilot seat), so it keeps running when a crew pilot flies.
+- **Docked ships**: `find_ship` skips ships docked at stations or carriers unless `recursive="true"` (default false,
+  per `libraries/common.xsd`); every ship search sets it, so docked enemies and NPCs show too. The deck also builds "you" from the fleet scan when the
+  per-second ticks stop for over 5 s.
+  - Fonts are Windows' Bahnschrift, Segoe UI and Consolas until the design fonts are bundled. Nothing loads from the web.
+- **All tabs working** (2026-12-16): `ui/tabs.js` (classic script after `map.js`, sharing its state) draws
+  COCKPIT (you aboard, speed, shield/hull, radar 10/25/50 km from `sectorModel`, nearest enemy, session event log),
+  FLEET (ships with live hull/shield, doing, cargo), EMPIRE (your stations: modules by kind, storage, enemies near),
+  TRADE (best runs from stations' `<trade><offers>` in the save, served at `/api/trade`; filters for jumps, near me,
+  enemy stations, ware) and FACTIONS (standings). The last tab is remembered in localStorage.
+  - Not in the save, so left out of the design's mock-ups: boost, weapon heat, current target, profit history,
+    your ship's cargo capacity (trade profit counts every unit both sides offer).
+- **Cockpit keys and KEYS tab** (2026-12-16): `src/input/`.
+  - `inputmap.ts` reads `<profile>/inputmap.xml` (actions fire once, states are held, ranges are axes), groups controls
+    by `libraries/contexts.xml`, and names them from text page 1005 where contexts.xml's feedback text gives the number
+    (feedback 10NNNxx = action NNN); otherwise from the id. Edits change one line.
+  - `keys.ts`: X4 key names (DirectInput DIK_ names plus `_SHIFT`/`_CONTROL`) <-> labels, scan codes, browser codes.
+  - `presser.ts`: a PowerShell helper calling SendInput with scan codes; it brings X4 to the front first (touching the
+    deck gives the browser focus). Untested in game (auto mode blocked running it): check that X4 takes the keys and
+    that borderless or windowed mode keeps X4 from minimising when it loses focus.
+  - `bindings.ts`: edits only while X4.exe isn't running (X4 writes the file back on exit), backups in
+    `<profile>/vantage_backups/` (`inputmap-as-found.xml` kept for good, last 20 others).
+  - POSTs (`/api/press`, `/api/keys/edit`, `/api/keys/restore`) need the deck's own Origin and a JSON body.
+  - Cockpit: three panels you flip with ‹ › (SHIP, RADAR, ENEMIES, NEAR ME, FLEET, LOG; remembered), and banks of
+    touch keys; hold keys (boost, loot magnet) stay down while touched; QUICKLOAD needs a one-second hold.
+- **Desktop app and updates** (2026-12-16): `electron/` (Electron 45, which runs Node 24, so it imports the `.ts`
+  server directly; `asar` is off so type stripping can read the files).
+  - `npm run app` runs it from source; `npm run dist` builds `out/Vantage-Setup-<version>.exe` (NSIS, per user, no
+    admin); `npm run release` builds and uploads to GitHub Releases (needs `GH_TOKEN` with write access to the repo).
+  - The repo is to stay **private** until it all works. The repo is `RL-Gaming/rl-vantage` (GitHub org RL-Gaming,
+    pushed with the SkyRLx login saved on this PC). A private repo's releases need a read-only token, which the player pastes into Settings →
+    Updates; it's stored with Electron's safeStorage and never built into the app.
+  - Updates: checks 5 s after start (if on) or on CHECK NOW, downloads in the background, header badge
+    "UPDATE x · RESTART" installs and reopens (window place and size, and the tab, are remembered). Otherwise it
+    installs when the app closes. Bump `version` in package.json for every release.
+  - `keepGameFocus` (default on) makes the window non-focusable so touching it leaves X4 in front; the KEYS tab and
+    Settings switch focus back on.
+  - Settings dialog (`ui/settings.js`): Updates, Deck window, About. The design's other sections are still to do.
+  - Unsigned: Windows SmartScreen warns on first install. No app icon yet.
+- **Backlog (the user's requests):**
+  - Read only, possible over the log link: active missions and objectives, mission offers.
+  - Commands into the game, which need a way in: accepting missions, plotting routes, fleet commands. The log link
+    can't carry these. Options are route B (named pipes, two-way), or the deck pressing keys and menus in game.
+  - The rest of the settings screen (`design/Settings.dc.html`); an app icon; code signing.
+
+## Hard rules
+
+- **Write all code from scratch.**
+  - Spooner Systems (the Star Citizen dash the user took ideas from) is "All rights reserved".
+    Use the concept only: no code, assets or look.
+  - X4-External-App is **GPL-3.0**. Don't copy its code. Talking to its game-side mod over HTTP is fine.
+- **Use original names.** The app is "Vantage" / "RL-VANTAGE". Don't reuse Spooner's names or wording.
+- **Credit Egosoft.** In-app About text: "unofficial, free, fan-made; not made or endorsed by Egosoft;
+  X4: Foundations and its content belong to Egosoft GmbH".
+- **Local only.** Nothing leaves the user's PC. Servers bind to 127.0.0.1 only. The one exception (the user's choice,
+  2026-12-16): the desktop app's update check asks GitHub for the newest release. No telemetry, no user data, and
+  it can be turned off in Settings.
+
+## Look (from the design)
+
+- **Colours:**
+  - Ground `#0B0F14`, panel `#111821`, border `#1F2A36`.
+  - Text `#D7E0EA`, muted `#8D9BAA`.
+  - Accent teal `#3DDBC3`, amber `#F2B33D`, red `#FF7A6B`, blue `#6CA8FF`.
+- **Fonts:** Chakra Petch for headings and labels (uppercase, wide letter-spacing), Inter for body text,
+  JetBrains Mono for numbers.
+- **Accent choices:** named after X4 factions (Argon blue, Teladi green, Paranid violet, Split orange, Boron aqua,
+  Terran white, Antigone gold), with Vantage teal as the default.
+
+## Data sources
+
+1. **Save files.** These work with no mods.
+   - Profile: `C:\Users\Sky_R\Documents\Egosoft\X4\123652268\`
+   - Saves: `save\*.xml.gz`, gzipped XML, 25–56 MB each. Stream-parse them; never load a whole save.
+   - There's also a backup copy of the profile at `...\X4\123652268 - Copy\`. Ignore it.
+   - Format details are in `docs/research.md`.
+2. **Live link.** This needs mods.
+   - Two Nexus mods are needed: the X4-External-App game mod (Nexus mod 818) and djfhe's
+     "Http client library for X4".
+   - The mod sends JSON to **POST `/api/data`** on `127.0.0.1:8080`, and Vantage stands in for External App's server.
+   - The port is set in the mod's `extensions\mycu_external_app\ui\config.lua`.
+   - Neither mod is installed yet.
+3. **Keybinds:** `inputmap.xml`, with backups `inputmap_1..3.xml`, in the profile folder.
+
+## Machine paths
+
+- **Game:** `G:\SteamLibrary\steamapps\common\X4 Foundations`. Its extensions are DLCs only: boron, pirate, split, terran.
+- **Screens:** 2560×1440 (main), 2560×1440, and 1920×1080. The deck targets the 1920×1080 screen or a floating window.
+- **Spooner reference install:** `C:\Users\Sky_R\Documents\Spooner Systems Star Citizen\`. Read its docs only.
+
+## Open questions
+
+- **Standings:** the save only lists factions whose standing differs from the default, so some factions
+  (for example Argon in save_003) don't appear. The -30..+30 formula (`uiStanding`) still needs checking against
+  the in-game numbers.
+- **Hull damage:** not read yet. Undamaged ships store no hull value, and it isn't known yet what a damaged one stores.
+- **Live data route (the user wants it in the Vantage installer):** X4's Lua and Mission Director scripts can't open
+  files or sockets on their own. Either way Vantage ships its own small game extension ("Vantage Link"); what it needs
+  besides that:
+  - A, **chosen and proven on 2026-12-16**:
+    - Lines arrive every ~1.02 s (worst 1.05 s).
+    - Ship name, hull, shield, speed and sector all work, and hostiles within 50 km come through with distance.
+    - `.position` turned out to be zone-relative. v2 converts positions into the player's sector with `create_position`
+      (still to confirm in game).
+    - No extra mods needed. The probe extension is in `game-extension/vantage_link/`, installed with
+    `npm run link -- install` and watched with `npm run link -- watch` (reader: `src/live/logtail.ts`).
+    It writes `VANTAGE|…` lines to X4's log, which needs the Steam launch option `-logfile debuglog.txt`,
+    and Vantage reads the log as it grows. This is unproven: test that the game flushes the log often enough.
+  - B: SirNukes Mod Support APIs (Steam Workshop). Its named pipes connect straight to Vantage; Node can host a named
+    pipe. Whether Vantage may bundle it depends on its licence, which hasn't been checked; until then the user subscribes on
+    the Workshop themselves.
+  - C: External App's mod plus djfhe's HTTP library. These are known to work, but probably carry no positions.
+- **Live flight data:** it's unconfirmed whether External App's mod sends flight telemetry (speed, shields, target).
+  Its Lua gatherer isn't in its GitHub repo, so check after installing the mod.

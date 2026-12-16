@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vantage settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&amp;family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#070A0E}
+a{color:#3DDBC3}a:hover{color:#8FF0E0}
+.vs-nav{display:flex;flex-direction:column;gap:6px;text-align:left;background:none;border:1px solid transparent;border-left:3px solid transparent;color:#D7E0EA;padding:12px 14px;cursor:pointer;border-radius:4px;width:100%}
+.vs-nav:hover{background:#111821}
+.vs-nav[aria-pressed="true"]{background:#3DDBC314;border-color:#3DDBC355;border-left-color:#3DDBC3}
+.vs-chip{background:#0B0F14;border:1px solid #243242;color:#B4C1CF;font:600 13px/1 'Chakra Petch',sans-serif;letter-spacing:.12em;min-height:44px;padding:0 16px;border-radius:4px;cursor:pointer}
+.vs-chip:hover{border-color:#3DDBC3}
+.vs-chip[aria-pressed="true"]{background:#3DDBC31F;border-color:#3DDBC3;color:#EAF1F8}
+.vs-h{font:700 16px/1 'Chakra Petch',sans-serif;letter-spacing:.14em;color:#EAF1F8;margin:0}
+.vs-sub{font:600 11px/1.4 'Chakra Petch',sans-serif;letter-spacing:.14em;color:#8D9BAA;text-transform:uppercase}
+.vs-card{background:#111821;border:1px solid #1F2A36;border-radius:6px;padding:18px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.vs-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.vs-mono{font-family:'JetBrains Mono',monospace;font-size:13px}
+</style>
+</helmet>
+<div style="width: 1920px; height: 720px; box-sizing: border-box; background: #0B0F14; color: #D7E0EA; font-family: Inter, sans-serif; display: flex; border: 1px solid #1B2530; overflow: hidden">
+
+<aside style="width: 320px; flex-shrink: 0; border-right: 1px solid #1B2530; background: #090D12; padding: 20px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 0 4px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3DDBC3" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"></path></svg><span style="font: 700 18px/1 'Chakra Petch', sans-serif; letter-spacing: .16em; color: #EAF1F8">SETTINGS</span></div>
+<label style="display: flex; flex-direction: column; gap: 6px"><span class="vs-sub" style="padding: 0 4px">Find a setting</span><input type="search" placeholder="Port, accent, units…" style="height: 44px; background: #0B0F14; border: 1px solid #243242; border-radius: 4px; color: #EAF1F8; padding: 0 14px; font: 500 14px Inter, sans-serif"></label>
+<nav aria-label="Settings sections" style="display: flex; flex-direction: column; gap: 4px">
+<sc-for list="{{sections}}" as="s" hint-placeholder-count="6">
+<button class="vs-nav" type="button" aria-pressed="{{s.on}}" onClick="{{s.pick}}"><span style="font: 700 15px/1 'Chakra Petch', sans-serif; letter-spacing: .14em">{{s.label}}</span><span class="vs-sub" style="font-size: 10px">{{s.hint}}</span></button>
+</sc-for>
+</nav>
+</aside>
+
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<header style="height: 64px; display: flex; align-items: center; gap: 18px; padding: 0 24px; border-bottom: 1px solid #1B2530">
+<h1 style="margin: 0; font: 700 26px/1 'Chakra Petch', sans-serif; letter-spacing: .14em; color: #EAF1F8">{{title}}</h1>
+<span class="vs-sub">{{tagline}}</span>
+<span class="vs-sub" style="margin-left: auto; color: #3DDBC3">Saved as you go</span>
+<a href="Main.dc.html" aria-label="Close settings" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 1px solid #243242; border-radius: 4px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#D7E0EA" stroke-width="2" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"></path></svg></a>
+</header>
+<main style="flex: 1; min-height: 0; overflow: auto; padding: 20px 24px; box-sizing: border-box">
+
+<sc-if value="{{isGeneral}}" hint-placeholder-val="{{ true }}">
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+<section class="vs-card" style="grid-row: span 2">
+<div><h2 class="vs-h">SCREEN</h2><div class="vs-sub" style="margin-top: 6px">Where the deck shows · changes at once</div></div>
+<div style="display: flex; gap: 10px; align-items: flex-end; background: #0B0F14; border: 1px solid #1F2A36; border-radius: 4px; padding: 22px 16px">
+<div style="flex: 1; height: 86px; border: 1px solid #243242; border-radius: 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px"><span class="vs-mono" style="font-size: 20px; font-weight: 700">1</span><span class="vs-mono" style="font-size: 11px; color: #8D9BAA">2560×1440 · MAIN</span></div>
+<div style="flex: 1; height: 86px; border: 1px solid #243242; border-radius: 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px"><span class="vs-mono" style="font-size: 20px; font-weight: 700">2</span><span class="vs-mono" style="font-size: 11px; color: #8D9BAA">2560×1440</span></div>
+<div style="width: 104px; height: 62px; border: 2px solid #3DDBC3; background: #3DDBC314; border-radius: 3px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px"><span class="vs-mono" style="font-size: 18px; font-weight: 700; color: #3DDBC3">3</span><span class="vs-mono" style="font-size: 11px; color: #B4C1CF">1920×1080</span></div>
+</div>
+<div class="vs-row"><button class="vs-chip" type="button" aria-pressed="true">FILL THE SCREEN</button><button class="vs-chip" type="button" aria-pressed="false">FLOATING WINDOW</button></div>
+<div class="vs-row"><button class="vs-chip" type="button" aria-pressed="false">IDENTIFY SCREENS</button><button class="vs-chip" type="button" aria-pressed="false">RUN FIRST START AGAIN</button></div>
+</section>
+<section class="vs-card">
+<div><h2 class="vs-h">DATA</h2><div class="vs-sub" style="margin-top: 6px">Live when the mod sends · else your newest save · else demo</div></div>
+<div class="vs-row"><button class="vs-chip" type="button" aria-pressed="true">AUTO</button><button class="vs-chip" type="button" aria-pressed="false">LIVE ONLY</button><button class="vs-chip" type="button" aria-pressed="false">SAVE ONLY</button><button class="vs-chip" type="button" aria-pressed="false">DEMO</button></div>
+<div class="vs-row"><span class="vs-sub" style="width: 90px">Save to read</span><button class="vs-chip" type="button" aria-pressed="true">NEWEST</button><button class="vs-chip" type="button" aria-pressed="false">PIN ONE</button></div>
+</section>
+<section class="vs-card">
+<div><h2 class="vs-h">UNITS AND TIME</h2><div class="vs-sub" style="margin-top: 6px">Speeds, distances and clocks</div></div>
+<div class="vs-row"><button class="vs-chip" type="button" aria-pressed="true">M · M/S</button><button class="vs-chip" type="button" aria-pressed="false">KM · KM/H</button></div>
+<div class="vs-row"><button class="vs-chip" type="button" aria-pressed="true">GAME TIME</button><button class="vs-chip" type="button" aria-pressed="false">REAL TIME</button></div>
+</section>
+<section class="vs-card">
+<div><h2 class="vs-h">DECK LOCK</h2><div class="vs-sub" style="margin-top: 6px">What the lock at the top stops</div></div>
+<div class="vs-row"><button class="vs-chip" type="button" aria-pressed="true">MOUSE ONLY</button><button class="vs-chip" type="button" aria-pressed="false">MOUSE + TOUCH</button></div>
+</section>
+<section class="vs-card">
+<div><h2 class="vs-h">AUTO SWITCH</h2><div class="vs-sub" style="margin-top: 6px">Follow what you are doing in game</div></div>
+<div class="vs-row"><button class="vs-chip" type="button" aria-pressed="true">COCKPIT WHEN FLYING</button><button class="vs-chip" type="button" aria-pressed="true">EMPIRE IN MAP</button><button class="vs-chip" type="button" aria-pressed="false">OFF</button></div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{isConnection}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px">
+<section class="vs-card">
+<div><h2 class="vs-h">GAME AND SAVES</h2><div class="vs-sub" style="margin-top: 6px">Where X4 is, and the profile your saves live in</div></div>
+<div style="display: flex; gap: 8px"><input type="text" aria-label="Add a folder" placeholder="Type a folder and press Enter to add it" style="flex: 1; height: 44px; background: #0B0F14; border: 1px solid #243242; border-radius: 4px; color: #EAF1F8; padding: 0 14px; font: 500 14px Inter, sans-serif"><button class="vs-chip" type="button">ADD FOLDER</button><button class="vs-chip" type="button">FIND</button></div>
+<sc-for list="{{folders}}" as="f" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid #1F2A36"><span class="vs-mono" style="color: #EAF1F8">{{f.path}}</span><div class="vs-row" style="gap: 18px"><sc-for list="{{f.checks}}" as="c" hint-placeholder-count="3"><span style="{{c.style}}">{{c.label}}</span></sc-for></div></div>
+</sc-for>
+</section>
+<section class="vs-card">
+<div><h2 class="vs-h">LIVE LINK</h2><div class="vs-sub" style="margin-top: 6px">Two Nexus mods send live data to the deck</div></div>
+<sc-for list="{{link}}" as="l" hint-placeholder-count="3">
+<div style="display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start"><span style="{{l.dotStyle}}">{{l.mark}}</span><div style="display: flex; flex-direction: column; gap: 4px"><span style="font-weight: 600; font-size: 15px">{{l.name}}</span><span style="font-size: 13px; color: #8D9BAA">{{l.note}}</span></div></div>
+</sc-for>
+<div class="vs-row" style="margin-top: 4px"><a class="vs-chip" href="https://www.nexusmods.com/x4foundations/mods/818" style="display: inline-flex; align-items: center; text-decoration: none">GET THE MODS</a><button class="vs-chip" type="button">TEST LINK</button><label class="vs-row" style="gap: 8px"><span class="vs-sub">Port</span><input type="text" value="8080" aria-label="Port" style="width: 80px; height: 44px; background: #0B0F14; border: 1px solid #243242; border-radius: 4px; color: #EAF1F8; padding: 0 12px; font: 500 14px 'JetBrains Mono', monospace"></label></div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{isLook}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px">
+<section class="vs-card">
+<div><h2 class="vs-h">ACCENT COLOUR</h2><div class="vs-sub" style="margin-top: 6px">Every highlight · warnings stay amber and red</div></div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{accents}}" as="a" hint-placeholder-count="8">
+<button class="vs-chip" type="button" aria-pressed="{{a.on}}" onClick="{{a.pick}}" style="display: flex; align-items: center; gap: 10px; text-align: left"><span style="{{a.sw}}"></span>{{a.name}}</button>
+</sc-for>
+</div>
+</section>
+<section class="vs-card">
+<div><h2 class="vs-h">TABS ON THE BAR</h2><div class="vs-sub" style="margin-top: 6px">Right-click a tab to open it in its own window</div></div>
+<div class="vs-row"><sc-for list="{{tabsOn}}" as="t" hint-placeholder-count="7"><button class="vs-chip" type="button" aria-pressed="{{t.on}}">{{t.label}}</button></sc-for></div>
+</section>
+<section class="vs-card" style="grid-column: span 2">
+<div style="display: flex; justify-content: space-between; align-items: flex-start"><div><h2 class="vs-h">COCKPIT PANELS</h2><div class="vs-sub" style="margin-top: 6px">Turn one off and the rest grow into its space · hold a title to drag and swap</div></div><button class="vs-chip" type="button" style="color: #F2B33D; border-color: #F2B33D66">PUT MOVED THINGS BACK</button></div>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{panels}}" as="p" hint-placeholder-count="10"><button class="vs-chip" type="button" aria-pressed="{{p.on}}" style="display: flex; align-items: center; justify-content: space-between">{{p.label}}<span style="{{p.dot}}"></span></button></sc-for>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{isOverlay}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 520px; gap: 16px">
+<section class="vs-card">
+<div><h2 class="vs-h">ALERTS OVER THE GAME</h2><div class="vs-sub" style="margin-top: 6px">A banner at the top of X4 · can't be clicked · needs Borderless</div></div>
+<div class="vs-row"><button class="vs-chip" type="button" aria-pressed="true">ON</button><button class="vs-chip" type="button" aria-pressed="false">OFF</button><span style="width: 16px"></span><button class="vs-chip" type="button" aria-pressed="false">S</button><button class="vs-chip" type="button" aria-pressed="true">M</button><button class="vs-chip" type="button" aria-pressed="false">L</button><button class="vs-chip" type="button">SHOW A TEST</button></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<sc-for list="{{alerts}}" as="al" hint-placeholder-count="6"><button class="vs-chip" type="button" aria-pressed="{{al.on}}" style="display: flex; align-items: center; justify-content: space-between; text-align: left">{{al.label}}<span style="{{al.dot}}"></span></button></sc-for>
+</div>
+</section>
+<section class="vs-card">
+<div><h2 class="vs-h">WHERE IT SHOWS</h2><div class="vs-sub" style="margin-top: 6px">Drag the banner · it snaps to the middle</div></div>
+<div style="height: 250px; background: #0B0F14; border: 1px solid #1F2A36; border-radius: 4px; position: relative">
+<div style="position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: #111821; border: 1px solid #FF7A6B; border-radius: 4px; padding: 10px 14px; font: 600 13px/1 'Chakra Petch', sans-serif; letter-spacing: .1em; color: #FF9C90; white-space: nowrap">MINER-02 UNDER ATTACK · HATIKVAH'S CHOICE I</div>
+</div>
+<div class="vs-row"><span class="vs-sub">Top middle</span></div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{isKeys}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px">
+<section class="vs-card">
+<div><h2 class="vs-h">YOUR X4 KEYS</h2><div class="vs-sub" style="margin-top: 6px">Read from inputmap.xml in your profile folder</div></div>
+<span class="vs-mono" style="color: #EAF1F8">Documents\Egosoft\X4\123652268\inputmap.xml</span>
+<div class="vs-row" style="gap: 18px"><span style="color: #3DDBC3; font: 600 13px 'Chakra Petch', sans-serif; letter-spacing: .1em">✓ FOUND</span><span style="color: #3DDBC3; font: 600 13px 'Chakra Petch', sans-serif; letter-spacing: .1em">✓ 3 BACKUPS (INPUTMAP_1–3)</span></div>
+<p style="margin: 0; font-size: 14px; line-height: 1.5; color: #B4C1CF"><span class="vs-mono" style="color: #EAF1F8; font-weight: 700">[N] of [N]</span> deck buttons have a keyboard key · the rest are on stick or not bound.</p>
+<div class="vs-row"><button class="vs-chip" type="button">ADD KEYS FOR THE REST</button><button class="vs-chip" type="button">PUT THESE BACK</button></div>
+<span class="vs-sub">Only changes the file with X4 closed · backs it up first</span>
+</section>
+<section class="vs-card">
+<div><h2 class="vs-h">THE DECK PRESSES</h2><div class="vs-sub" style="margin-top: 6px">Only while X4 is the window in front</div></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; row-gap: 10px">
+<sc-for list="{{binds}}" as="b" hint-placeholder-count="8"><div style="display: flex; justify-content: space-between; border-bottom: 1px solid #1F2A36; padding-bottom: 8px"><span style="font: 600 14px 'Chakra Petch', sans-serif; letter-spacing: .1em">{{b.act}}</span><span class="vs-mono" style="{{b.style}}">{{b.key}}</span></div></sc-for>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{isHelp}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<section class="vs-card">
+<div><h2 class="vs-h">UPDATES</h2><div class="vs-sub" style="margin-top: 6px">Version [VERSION] · up to date</div></div>
+<div class="vs-row"><button class="vs-chip" type="button">CHECK NOW</button><span class="vs-sub" style="margin-left: 12px">Install on start</span><button class="vs-chip" type="button" aria-pressed="true">ON</button><button class="vs-chip" type="button" aria-pressed="false">OFF</button></div>
+</section>
+<section class="vs-card">
+<div><h2 class="vs-h">SOMETHING WRONG?</h2><div class="vs-sub" style="margin-top: 6px">Nothing leaves your PC unless you press a button</div></div>
+<div class="vs-row"><button class="vs-chip" type="button">SAVE A REPORT</button><button class="vs-chip" type="button">OPEN THE LOG</button><button class="vs-chip" type="button">TEST LIVE LINK</button></div>
+</section>
+<section class="vs-card" style="grid-column: span 2">
+<div><h2 class="vs-h">ABOUT</h2></div>
+<p style="margin: 0; font-size: 14px; line-height: 1.6; color: #B4C1CF; max-width: 1100px">Vantage is an unofficial, free, fan-made companion for X4: Foundations. Not made or endorsed by Egosoft. X4: Foundations and its content belong to Egosoft GmbH. Single player only: no accounts, no sign-in, nothing sent anywhere.</p>
+</section>
+</div>
+</sc-if>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":720}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { sec: 'GENERAL', accent: 'VANTAGE TEAL' }; }
+  renderVals() {
+    const sec = this.state.sec;
+    const defs = [
+      ['GENERAL', 'Screen · data · units · lock', 'How the deck behaves'],
+      ['CONNECTION', 'Game folder · saves · live link', 'Where X4 is, and how data gets here'],
+      ['LOOK AND LAYOUT', 'Colour · tabs · panels', 'What you see, and where'],
+      ['OVER THE GAME', 'Alerts on top of X4', 'What the deck draws over the game'],
+      ['KEYS', 'inputmap.xml · deck buttons', 'The keys the deck presses for you'],
+      ['HELP AND ABOUT', 'Updates · reports · about', 'Keep it up to date']
+    ];
+    const sections = defs.map(([label, hint]) => ({ label, hint, on: sec === label ? 'true' : 'false', pick: () => this.setState({ sec: label }) }));
+    const cur = defs.find((d) => d[0] === sec);
+    const ck = (ok, label) => ({ label: (ok === true ? '✓ ' : ok === false ? '✗ ' : '… ') + label, style: 'font:600 13px \'Chakra Petch\',sans-serif;letter-spacing:.1em;color:' + (ok === true ? '#3DDBC3' : ok === false ? '#F2B33D' : '#8D9BAA') });
+    const folders = [
+      { path: 'G:\\SteamLibrary\\steamapps\\common\\X4 Foundations', checks: [ck(true, 'GAME FOUND'), ck(true, '4 DLC'), ck(false, 'NO LIVE-LINK MODS')] },
+      { path: 'Documents\\Egosoft\\X4\\123652268', checks: [ck(true, 'PROFILE'), ck(true, '10 SAVES'), ck(true, 'NEWEST: QUICKSAVE')] }
+    ];
+    const dot = (c) => 'font:700 16px/1.2 \'JetBrains Mono\',monospace;color:' + c;
+    const link = [
+      { mark: '✗', dotStyle: dot('#F2B33D'), name: 'X4 External App mod', note: 'Gathers your profile, missions, logbook, factions and more inside the game. Not installed.' },
+      { mark: '✗', dotStyle: dot('#F2B33D'), name: 'HTTP client library (djfhe)', note: 'Lets the mod send that data out of the game. Not installed.' },
+      { mark: '…', dotStyle: dot('#8D9BAA'), name: 'Listening on 127.0.0.1:8080', note: 'Waiting for the game. Only your own PC can reach it.' }
+    ];
+    const pal = [['VANTAGE TEAL', '#3DDBC3'], ['ARGON BLUE', '#5B9BFF'], ['TELADI GREEN', '#7BD957'], ['PARANID VIOLET', '#B48CFF'], ['SPLIT ORANGE', '#FF9A3D'], ['BORON AQUA', '#4FE0F0'], ['TERRAN WHITE', '#E8EEF4'], ['ANTIGONE GOLD', '#F2C94C']];
+    const accents = pal.map(([name, c]) => ({ name, on: this.state.accent === name ? 'true' : 'false', pick: () => this.setState({ accent: name }), sw: 'width:16px;height:16px;border-radius:3px;flex-shrink:0;background:' + c }));
+    const tabsOn = ['COCKPIT', 'FLEET', 'EMPIRE', 'TRADE', 'FACTIONS', 'MISSIONS', 'LOGBOOK'].map((label, i) => ({ label, on: i < 5 ? 'true' : 'false' }));
+    const pip = (on) => 'width:10px;height:10px;border-radius:50%;background:' + (on ? '#3DDBC3' : '#3A4858');
+    const panels = [['SHIP', 1], ['SPEED', 1], ['SHIELD / HULL', 1], ['BOOST', 1], ['WEAPON HEAT', 1], ['RADAR', 1], ['TARGET', 1], ['EVENT LOG', 1], ['DECK BUTTONS', 1], ['MISSION', 0]].map(([label, on]) => ({ label, on: on ? 'true' : 'false', dot: pip(on) }));
+    const alerts = [['SHIP OR STATION ATTACKED', 1], ['STATION LOW ON A WARE', 1], ['CARGO HOLD FULL', 1], ['MISSION DONE OR FAILED', 1], ['TRADE COMPLETED', 0], ['RESEARCH FINISHED', 1]].map(([label, on]) => ({ label, on: on ? 'true' : 'false', dot: pip(on) }));
+    const k = (act, key) => ({ act, key: key || 'NOT BOUND', style: key ? 'color:#EAF1F8' : 'color:#F2B33D' });
+    const binds = [k('BOOST', 'TAB'), k('TRAVEL DRIVE', 'SHIFT+1'), k('AUTOPILOT', 'SHIFT+A'), k('SCAN MODE', 'SHIFT+2'), k('FLARES', 'X'), k('DOCK', 'SHIFT+D'), k('FLIGHT ASSIST', ''), k('LIGHTS', '')];
+    return {
+      sections, title: cur[0], tagline: cur[2], folders, link, accents, tabsOn, panels, alerts, binds,
+      isGeneral: sec === 'GENERAL', isConnection: sec === 'CONNECTION', isLook: sec === 'LOOK AND LAYOUT', isOverlay: sec === 'OVER THE GAME', isKeys: sec === 'KEYS', isHelp: sec === 'HELP AND ABOUT'
+    };
+  }
+}
+</script>
+</body>
+</html>

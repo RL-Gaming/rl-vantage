@@ -1,0 +1,12 @@
+// The deck page's window into the desktop app: version, settings, updates and focus. Nothing else is exposed.
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('vantageApp', {
+  info: () => ipcRenderer.invoke('vantage:info'),
+  set: (key, value) => ipcRenderer.invoke('vantage:set', key, value),
+  setToken: (token) => ipcRenderer.invoke('vantage:setToken', token),
+  checkForUpdates: () => ipcRenderer.invoke('vantage:check'),
+  installUpdate: () => ipcRenderer.invoke('vantage:install'),
+  wantFocus: (want) => ipcRenderer.send('vantage:wantFocus', Boolean(want)),
+  onUpdate: (cb) => ipcRenderer.on('vantage:update', (_e, u) => cb(u))
+});

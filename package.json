@@ -1,0 +1,74 @@
+{
+  "name": "rl-vantage",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vantage: an unofficial second-screen command deck for X4: Foundations",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "read-save": "node src/cli/read-save.ts",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "link": "node src/cli/link.ts",
+    "deck": "node src/server/server.ts",
+    "app": "electron .",
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "saxes": "^6.0.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.9.3"
+  },
+  "main": "electron/main.js",
+  "build": {
+    "appId": "com.rl-gaming.vantage",
+    "productName": "Vantage",
+    "copyright": "RL-Gaming community. Unofficial, free, fan-made; not made or endorsed by Egosoft.",
+    "directories": {
+      "output": "out"
+    },
+    "files": [
+      "electron/**",
+      "src/**",
+      "ui/**",
+      "package.json",
+      "!**/*.test.ts"
+    ],
+    "asar": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "artifactName": "Vantage-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "RL-Gaming",
+        "repo": "rl-vantage",
+        "private": true,
+        "releaseType": "release"
+      }
+    ]
+  }
+}
