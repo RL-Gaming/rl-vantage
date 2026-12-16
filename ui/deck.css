@@ -286,3 +286,7 @@ textarea.search { padding: 10px 12px; min-height: 64px; }
 .pick[aria-pressed="true"] { border-left-color: var(--teal); background: #12302C; }
 .saves-card { grid-row: span 2; }
 .game-note { grid-column: 1 / -1; margin: 0; }
+.key-pick { width: auto; min-width: 150px; padding: 6px 8px; font: 12px var(--mono); }
+.kbtn[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); background: #12302C; }
+.kbtn.teal { border-color: var(--teal); color: var(--teal); }
+.kbtn:disabled { opacity: .45; cursor: default; }

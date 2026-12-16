@@ -19,6 +19,8 @@ export interface KeysPayload {
   backups: Array<{ name: string; at: string }>;
   /** Browser KeyboardEvent.code -> X4 key name, for capturing a new key. */
   keymap: Record<string, string>;
+  /** Every key X4 can bind, for the on-screen picker (touch screens have no keyboard). */
+  keylist: Array<{ name: string; label: string }>;
 }
 
 /** Is X4.exe running? (Windows: tasklist.) */
@@ -46,7 +48,7 @@ export class KeyBindings {
 
   async payload(): Promise<KeysPayload> {
     const [xml, st, running, backups] = await Promise.all([this.read(), stat(this.file).catch(() => null), isGameRunning(), this.backups()]);
-    return { file: this.file, modified: st ? st.mtime.toISOString() : null, gameRunning: running, controls: readControls(xml, this.game), backups, keymap: Object.fromEntries(KEYS.map((k) => [k.code, k.name])) };
+    return { file: this.file, modified: st ? st.mtime.toISOString() : null, gameRunning: running, controls: readControls(xml, this.game), backups, keymap: Object.fromEntries(KEYS.map((k) => [k.code, k.name])), keylist: KEYS.filter((k) => !/^(L|R)(SHIFT|CONTROL)$/.test(k.name)).map((k) => ({ name: k.name, label: k.label })) };
   }
 
   async backups(): Promise<Array<{ name: string; at: string }>> {

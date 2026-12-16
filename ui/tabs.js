@@ -643,7 +643,14 @@
       const isEdit = editing && editing.kind === c.kind && editing.id === c.id;
       let kcell;
       if (isEdit) {
-        kcell = `<span class="kchip listening">PRESS A KEY…</span><button type="button" class="kbtn" data-cancel="1">CANCEL</button>${editing.oldCode ? '<button type="button" class="kbtn red" data-remove="1">REMOVE KEY</button>' : ''}`;
+        // Press it on the keyboard, or pick it on screen (touch screens have no keyboard).
+        const opts = (keys.keylist ?? []).map((k) => `<option value="${esc(k.name)}"${k.name === editing.pick ? ' selected' : ''}>${esc(k.label)}</option>`).join('');
+        kcell = `<span class="kchip listening">PRESS A KEY…</span><span class="muted">or</span>
+          <select class="search key-pick" data-pick="1" aria-label="Key"><option value="">Choose a key</option>${opts}</select>
+          <button type="button" class="kbtn" data-mod="shift" aria-pressed="${Boolean(editing.shift)}">SHIFT</button>
+          <button type="button" class="kbtn" data-mod="ctrl" aria-pressed="${Boolean(editing.ctrl)}">CTRL</button>
+          <button type="button" class="kbtn teal" data-set="1" ${editing.pick ? '' : 'disabled'}>SET</button>
+          <button type="button" class="kbtn" data-cancel="1">CANCEL</button>${editing.oldCode ? '<button type="button" class="kbtn red" data-remove="1">REMOVE KEY</button>' : ''}`;
       } else {
         kcell = kb.map((b) => {
           const clash = clashes.get(`${c.kind}|${c.id}|${b.code}`);
@@ -759,7 +766,18 @@
     if (e.target.closest('[data-cancel]')) { editing = null; return renderTab(); }
     if (e.target.closest('[data-remove]')) return void saveKey(null);
     const edit = e.target.closest('[data-edit]'), add = e.target.closest('[data-add]');
-    if ((edit || add) && c) { editing = { kind: c.kind, id: c.id, name: c.name, oldCode: edit ? edit.dataset.edit : null }; renderTab(); }
+    if ((edit || add) && c) {
+      editing = { kind: c.kind, id: c.id, name: c.name, oldCode: edit ? edit.dataset.edit : null, pick: '', shift: false, ctrl: false };
+      window.vantageApp?.wantFocus(true); // pull the keyboard to the deck, so the next key press arrives here
+      renderTab();
+      return;
+    }
+    const mod = e.target.closest('[data-mod]');
+    if (mod && editing) { editing[mod.dataset.mod] = !editing[mod.dataset.mod]; return renderTab(); }
+    if (e.target.closest('[data-set]') && editing?.pick) return void saveKey(`INPUT_KEYCODE_${editing.pick}${editing.shift ? '_SHIFT' : ''}${editing.ctrl ? '_CONTROL' : ''}`);
+  });
+  $('keys-rows').addEventListener('change', (e) => {
+    if (e.target.dataset.pick && editing) { editing.pick = e.target.value; renderTab(); }
   });
   $('keys-backups').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-restore]');

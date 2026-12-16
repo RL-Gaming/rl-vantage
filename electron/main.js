@@ -286,7 +286,13 @@ ipcMain.handle('vantage:moveTo', (_e, id) => { moveToDisplay(Number(id)); return
 ipcMain.handle('vantage:check', () => { checkForUpdates(); return update; });
 // Install now: close, run the installer quietly, and start again (the window and tab come back as they were).
 ipcMain.handle('vantage:install', () => { if (update.state === 'ready') setImmediate(() => autoUpdater.quitAndInstall(true, true)); });
-ipcMain.on('vantage:wantFocus', (_e, want) => { pageWantsFocus = Boolean(want); applyFocusable(); if (want) win?.focus(); });
+// The page wants the keyboard (KEYS tab, Settings, capturing a new key). Focusing the window isn't enough after
+// its focusability changed: the page itself must get focus too, or key presses go nowhere.
+ipcMain.on('vantage:wantFocus', (_e, want) => {
+  pageWantsFocus = Boolean(want);
+  applyFocusable();
+  if (want && win) { win.show(); win.focus(); win.webContents.focus(); }
+});
 
 // ---- start ------------------------------------------------------------------------------------
 
