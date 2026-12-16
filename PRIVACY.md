@@ -22,6 +22,7 @@ All of this stays on your computer. Vantage's built-in server only answers your 
 ## What Vantage keeps
 
 - Its settings (screen, update choice and so on) in `%APPDATA%\rl-vantage\vantage-settings.json`.
+- The X4 folders and save you chose in Settings → Game, in `%APPDATA%\rl-vantage\vantage-game.json`.
 - A GitHub token, only if you paste one into Settings. It's stored encrypted for your Windows account
   and is only ever sent to GitHub.
 - Backups of your key bindings, before each change, in `<your X4 profile>\vantage_backups\`.

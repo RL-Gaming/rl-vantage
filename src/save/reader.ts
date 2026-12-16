@@ -196,6 +196,45 @@ export async function listSaves(saveDir: string): Promise<SaveFile[]> {
   return out.sort((a, b) => b.modified.getTime() - a.modified.getTime());
 }
 
+export interface SaveHeader {
+  name: string;
+  /** The save's own name in the game's load menu (often empty for quick- and autosaves). */
+  saveName: string;
+  savedAt: string | null;
+  modified: string;
+  bytes: number;
+  player: string;
+  location: string;
+  money: number;
+  playSeconds: number;
+  gameVersion: string;
+}
+
+/** Just the <info> header at the top of a save (a few KB in), for the save picker. Stops reading straight after. */
+export async function peekSave(file: SaveFile, names?: GameNames): Promise<SaveHeader> {
+  const h: SaveHeader = { name: file.name, saveName: '', savedAt: null, modified: file.modified.toISOString(), bytes: file.bytes, player: '', location: '', money: 0, playSeconds: 0, gameVersion: '' };
+  const raw = createReadStream(file.path);
+  const src = /\.gz$/i.test(file.path) ? raw.pipe(createGunzip()) : raw;
+  const parser = new SaxesParser();
+  let done = false;
+  parser.on('opentag', (t) => {
+    const a = t.attributes as Record<string, string>;
+    if (t.name === 'save') { h.saveName = a.name ?? ''; if (a.date) h.savedAt = new Date(Number(a.date) * 1000).toISOString(); }
+    else if (t.name === 'game') { h.playSeconds = Number(a.time ?? 0); h.gameVersion = a.version ?? ''; }
+    else if (t.name === 'player') { h.player = a.name ?? ''; h.money = Number(a.money ?? 0); h.location = names && a.location ? names.ref(a.location) : a.location ?? ''; }
+  });
+  parser.on('closetag', (t) => { if (t.name === 'info') done = true; });
+  try {
+    for await (const chunk of src) {
+      parser.write(chunk.toString('utf8'));
+      if (done) break;
+    }
+  } catch { /* a damaged or half-written save: keep what was read */ } finally {
+    raw.destroy();
+  }
+  return h;
+}
+
 interface Frame {
   tag: string;
   /** Set on <component> frames. */

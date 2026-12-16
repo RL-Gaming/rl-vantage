@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('vantageApp', {
   info: () => ipcRenderer.invoke('vantage:info'),
   set: (key, value) => ipcRenderer.invoke('vantage:set', key, value),
   setToken: (token) => ipcRenderer.invoke('vantage:setToken', token),
+  pickFolder: (title, start) => ipcRenderer.invoke('vantage:pickFolder', title, start),
   displays: () => ipcRenderer.invoke('vantage:displays'),
   moveTo: (id) => ipcRenderer.invoke('vantage:moveTo', id),
   reportPreview: (what, steps) => ipcRenderer.invoke('vantage:reportPreview', what, steps),

@@ -171,6 +171,18 @@ affiliated with Egosoft.
 
 In `CLAUDE.local.md` (not committed): this PC's game folder, X4 profile and screens.
 
+## Finding the game, profiles and saves (2026-12-16)
+
+- `src/gamedata/locate.ts`: game from Steam (registry SteamPath + every library in libraryfolders.vdf), Windows'
+  uninstall list (Steam app 392160, GOG, Egosoft), GOG's registry, then common folders on drives C–N. Profiles from
+  wherever Windows keeps Documents (registry Shell Folders, also ~/Documents and ~/OneDrive/Documents); the one with
+  the newest save is the default.
+- Settings → GAME (`/api/game`): shows where each was found (auto / chosen / missing), lets the player choose a folder
+  (Windows' folder picker in the app, a typed path in a browser) or go back to automatic, pick a profile when there are
+  several, and pick a save (header only, via `peekSave`) or "always the newest". Stored in
+  `%APPDATA%\rl-vantage\vantage-game.json` (`VANTAGE_GAME_CHOICES` overrides, for tests). Changing a folder restarts
+  `DeckState`. The page opens Settings → Game by itself when the game or profile can't be found.
+
 ## Going public (the user's plan: private while testing, then public for all X4 players)
 
 - Licence chosen: © RL-Gaming, all rights reserved, source visible (`LICENSE`, `TERMS.md`, `PRIVACY.md`,

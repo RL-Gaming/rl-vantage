@@ -7,7 +7,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let info = null;      // { version, packaged, settings, update }
-  let section = 'updates';
+  let section = 'game';
   let tokenNote = '';
 
   // ---- header badge -------------------------------------------------------------------------
@@ -103,6 +103,73 @@
       </section>`;
   }
 
+  // ---- game: X4 folder, profile and save ------------------------------------------------------------
+
+  let game = null, gameNote = '', gameNoteCls = '', typing = { gameDir: '', profileDir: '' };
+  async function loadGame() {
+    try { game = await (await fetch('/api/game', { cache: 'no-store' })).json(); } catch { game = null; }
+    render();
+  }
+  const ago = (iso) => {
+    if (!iso) return '–';
+    const m = (Date.now() - new Date(iso).getTime()) / 60000;
+    return m < 60 ? `${Math.max(1, Math.round(m))} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+  const played = (s) => `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`;
+  const FROM = { auto: ['teal', 'FOUND BY VANTAGE'], manual: ['blue', 'CHOSEN BY YOU'], missing: ['red', 'NOT FOUND'] };
+  const GAME_SAYS = { notgame: "That folder isn't an X4 install: it should be the one with X4.exe and 01.cat in it.", notprofile: "That isn't an X4 profile folder: it should have a save folder or inputmap.xml in it (Documents\\Egosoft\\X4\\<number>).", nosave: 'That save is gone.' };
+
+  async function setGame(patch, msg) {
+    gameNote = 'Working…'; gameNoteCls = ''; render();
+    const r = await (await fetch('/api/game', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) })).json().catch(() => ({ result: 'error' }));
+    if (r.result === 'ok') { gameNote = msg; gameNoteCls = 'teal'; typing = { gameDir: '', profileDir: '' }; }
+    else { gameNote = GAME_SAYS[r.result] ?? `Couldn't change it (${esc(r.result)}).`; gameNoteCls = 'amber'; }
+    // Folders restart the deck's reading; give it a moment before listing again.
+    setTimeout(loadGame, 'save' in patch ? 300 : 2500);
+  }
+
+  function folderCard(kind, title, help) {
+    const dir = game?.[kind], from = FROM[game?.[kind === 'gameDir' ? 'gameFrom' : 'profileFrom'] ?? 'missing'];
+    return `<section class="set-card">
+        <h3>${title}</h3>
+        <div class="set-row"><span class="chip ${from[0]}">${from[1]}</span></div>
+        <p class="path">${dir ? esc(dir) : 'Not found yet.'}</p>
+        <div class="set-row">
+          ${app ? `<button type="button" class="key" data-pick="${kind}">CHOOSE FOLDER…</button>`
+            : `<input class="search" data-type="${kind}" placeholder="Paste the folder's path" value="${esc(typing[kind])}" spellcheck="false"><button type="button" class="key" data-use="${kind}">USE THIS FOLDER</button>`}
+          ${game?.[kind === 'gameDir' ? 'gameFrom' : 'profileFrom'] === 'manual' ? `<button type="button" class="key" data-auto="${kind}">FIND IT AUTOMATICALLY</button>` : ''}
+        </div>
+        <p class="muted">${help}</p>
+      </section>`;
+  }
+
+  function renderGame() {
+    if (!game) { void loadGame(); return '<p class="muted">Looking for X4…</p>'; }
+    const loaded = typeof status === 'object' ? status.saveFile : null;
+    const profiles = game.profiles.length > 1 ? `<section class="set-card">
+        <h3>WHICH PLAYER PROFILE</h3>
+        <p class="muted">You have more than one X4 profile on this PC (for example two Steam accounts, or Steam and GOG).</p>
+        <div class="pick-list">${game.profiles.map((p) => `<button type="button" class="pick" data-profile="${esc(p.dir)}" aria-pressed="${p.dir === game.profileDir}">
+          <b>PROFILE ${esc(p.id)}</b><small>${p.saves} SAVE${p.saves === 1 ? '' : 'S'}${p.newest ? ' · NEWEST ' + esc(ago(p.newest).toUpperCase()) : ''}</small><small class="path">${esc(p.dir)}</small></button>`).join('')}</div>
+      </section>` : '';
+    const saves = game.profileDir ? `<section class="set-card saves-card">
+        <h3>WHICH SAVE</h3>
+        <p class="muted">Vantage reads one save for your ships, stations, trade and standings. Pick a game, or let it follow the newest save, so it keeps up as you play.</p>
+        <div class="pick-list">
+          <button type="button" class="pick" data-save="" aria-pressed="${!game.save}"><b>ALWAYS THE NEWEST</b><small>FOLLOWS QUICKSAVES AND AUTOSAVES${!game.save && loaded ? ' · NOW ' + esc(loaded.toUpperCase()) : ''}</small></button>
+          ${game.saves.map((s) => `<button type="button" class="pick save" data-save="${esc(s.name)}" aria-pressed="${game.save === s.name}">
+            <b>${esc(s.saveName || s.name)}${s.name === loaded ? ' <span class="chip teal">READING</span>' : ''}</b>
+            <small>${esc(s.player || '?')} · ${esc(s.location || '?')}</small>
+            <small>${Math.round(s.money).toLocaleString('en-GB')} CR · PLAYED ${played(s.playSeconds)} · SAVED ${esc(ago(s.savedAt ?? s.modified).toUpperCase())}</small>
+            <small class="path">${esc(s.name)}</small></button>`).join('') || '<p class="muted">No saves in this profile yet.</p>'}
+        </div>
+      </section>` : '';
+    return `${gameNote ? `<p class="lbl ${gameNoteCls} game-note">${esc(gameNote)}</p>` : ''}
+      ${folderCard('gameDir', 'X4 GAME FOLDER', 'Where X4: Foundations is installed: the folder with X4.exe in it. Vantage reads names, the map and 3D models from it. Steam usually puts it in <i>Steam\\steamapps\\common\\X4 Foundations</i>.')}
+      ${folderCard('profileDir', 'X4 PROFILE FOLDER', 'Where X4 keeps your saves and key bindings: <i>Documents\\Egosoft\\X4\\&lt;number&gt;</i>.')}
+      ${profiles}${saves}`;
+  }
+
   // ---- report a bug -------------------------------------------------------------------------------
 
   const bug = { title: '', what: '', steps: '', preview: '', busy: false, note: '', noteCls: '', offerBrowser: false };
@@ -171,10 +238,10 @@
 
   function render() {
     for (const b of document.querySelectorAll('.set-sec')) b.setAttribute('aria-pressed', String(b.dataset.sec === section));
-    $('set-heading').textContent = { updates: 'UPDATES', window: 'DECK WINDOW', help: 'HELP', about: 'ABOUT' }[section];
-    for (const k of ['updates', 'window', 'help', 'about']) $('set-' + k).hidden = k !== section;
+    $('set-heading').textContent = { game: 'GAME', updates: 'UPDATES', window: 'DECK WINDOW', help: 'HELP', about: 'ABOUT' }[section];
+    for (const k of ['game', 'updates', 'window', 'help', 'about']) $('set-' + k).hidden = k !== section;
     const pane = $('set-' + section);
-    const html = section === 'updates' ? renderUpdates() : section === 'window' ? renderWindow() : section === 'help' ? renderHelp() : renderAbout();
+    const html = section === 'game' ? renderGame() : section === 'updates' ? renderUpdates() : section === 'window' ? renderWindow() : section === 'help' ? renderHelp() : renderAbout();
     if (pane.__html === html) return;
     // Keep the caret where it is while typing: re-render, then put focus and selection back.
     const a = document.activeElement, keep = a && pane.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
@@ -187,6 +254,7 @@
   function open(sec) {
     if (sec) section = sec;
     screens = null; // screens may have changed since last time
+    game = null; gameNote = '';
     $('settings').hidden = false;
     app?.wantFocus(true);
     render();
@@ -200,6 +268,7 @@
   $('btn-settings').addEventListener('click', () => open());
   $('settings-close').addEventListener('click', close);
   $('settings').addEventListener('input', (e) => {
+    if (e.target.dataset.type) { typing[e.target.dataset.type] = e.target.value; return; }
     const k = { 'bug-title': 'title', 'bug-what': 'what', 'bug-steps': 'steps' }[e.target.id];
     if (!k) return;
     bug[k] = e.target.value;
@@ -234,6 +303,21 @@
     if (sec) { section = sec.dataset.sec; return render(); }
     const lg = e.target.closest('[data-legal]');
     if (lg) { await legal(lg.dataset.legal); return render(); }
+    const pick = e.target.closest('[data-pick]');
+    if (pick && app) {
+      const kind = pick.dataset.pick;
+      const dir = await app.pickFolder(kind === 'gameDir' ? 'Choose your X4 Foundations folder (the one with X4.exe)' : 'Choose your X4 profile folder (Documents\\Egosoft\\X4\\<number>)', game?.[kind] ?? undefined);
+      if (dir) return void setGame({ [kind]: dir }, 'Folder saved. Vantage is reading it now.');
+      return;
+    }
+    const use = e.target.closest('[data-use]');
+    if (use && typing[use.dataset.use].trim()) return void setGame({ [use.dataset.use]: typing[use.dataset.use].trim().replace(/^"|"$/g, '') }, 'Folder saved. Vantage is reading it now.');
+    const auto = e.target.closest('[data-auto]');
+    if (auto) return void setGame({ [auto.dataset.auto]: null }, 'Vantage will find it by itself.');
+    const prof = e.target.closest('[data-profile]');
+    if (prof && prof.dataset.profile !== game?.profileDir) return void setGame({ profileDir: prof.dataset.profile }, 'Profile changed. Reading its newest save.');
+    const sv = e.target.closest('[data-save]');
+    if (sv) return void setGame({ save: sv.dataset.save || null }, sv.dataset.save ? `Reading ${sv.dataset.save}. It takes a few seconds for a big save.` : 'Following the newest save.');
     if (e.target.closest('#bug-send')) return void report('send');
     if (e.target.closest('#bug-browser')) return void report('browser');
     if (e.target.closest('#bug-save')) return void report('save');
@@ -284,6 +368,16 @@
 
   const TERMS_DATE = '2026-12-16'; // TERMS.md's "Last changed": a new date asks again
   if (localStorage.getItem('vantage.terms') !== TERMS_DATE) $('welcome').hidden = false;
+
+  // No game or profile found: open Settings → Game so the player can point Vantage at them.
+  (async () => {
+    for (let i = 0; i < 10; i++) {
+      const st = await (await fetch('/api/status', { cache: 'no-store' })).json().catch(() => null);
+      if (st && st.save !== 'idle') return;                       // found a profile and is reading
+      if (st && (!st.gameDir || !st.profileDir) && i >= 2) { if ($('welcome').hidden) open('game'); return; }
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  })();
   $('welcome').addEventListener('click', async (e) => {
     const lg = e.target.closest('[data-legal]');
     if (lg) {

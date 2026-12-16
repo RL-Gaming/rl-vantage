@@ -275,3 +275,14 @@ textarea.search { padding: 10px 12px; min-height: 64px; }
 .welcome ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
 .linkish { background: none; border: 0; padding: 0; color: var(--teal); font: inherit; text-decoration: underline; cursor: pointer; }
 .legal-text { max-height: 320px; }
+.path { margin: 0; font: 12px/1.4 var(--mono); color: var(--muted); word-break: break-all; }
+.chip.blue { color: var(--blue); border-color: #6CA8FF66; } .chip.red { color: var(--red); border-color: #FF7A6B66; }
+.pick-list { display: flex; flex-direction: column; gap: 8px; max-height: 460px; overflow: auto; }
+.pick { text-align: left; background: var(--panel); border: 1px solid var(--border-2); border-left: 3px solid transparent; border-radius: 5px; padding: 10px 14px; cursor: pointer; display: flex; flex-direction: column; gap: 5px; color: var(--text); }
+.pick b { font: 700 13px var(--head); letter-spacing: .12em; display: flex; gap: 10px; align-items: center; }
+.pick small { font: 600 11px var(--head); letter-spacing: .08em; color: var(--muted); }
+.pick small.path { font: 11px var(--mono); letter-spacing: 0; }
+.pick:hover { border-color: var(--teal); }
+.pick[aria-pressed="true"] { border-left-color: var(--teal); background: #12302C; }
+.saves-card { grid-row: span 2; }
+.game-note { grid-column: 1 / -1; margin: 0; }

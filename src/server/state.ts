@@ -4,10 +4,12 @@
 // - live ticks from Vantage Link, from the game's log.
 
 import { EventEmitter } from 'node:events';
-import { watch, type FSWatcher } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, watch, type FSWatcher } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { Catalog } from '../gamedata/catalog.ts';
-import { findGameDir, findProfileDir } from '../gamedata/locate.ts';
+import { findGameDir, findProfileDir, isGameDir, isProfileDir, listProfiles, type ProfileInfo } from '../gamedata/locate.ts';
 import { GameMap } from '../gamedata/map.ts';
 import { GameNames } from '../gamedata/names.ts';
 import { fromYawPitchRoll, MeshBuilder, ModelLibrary, packMesh } from '../gamedata/models.ts';
@@ -15,13 +17,36 @@ import { logPath } from '../install/link.ts';
 import { LogTail } from '../live/logtail.ts';
 import { SnapshotBuilder, type FleetScan, type LiveSnapshot } from '../live/snapshot.ts';
 import { layoutGalaxy, type GalaxyLayout } from '../map/layout.ts';
-import { listSaves, readSave, type SaveSummary } from '../save/reader.ts';
+import { listSaves, peekSave, readSave, type SaveHeader, type SaveSummary } from '../save/reader.ts';
 import { stationKind } from '../save/macros.ts';
 import { KeyBindings } from '../input/bindings.ts';
 import { loadControlCatalog } from '../input/inputmap.ts';
 
 export interface GalaxyPayload extends GalaxyLayout {
   names: Record<string, string>;
+}
+
+/** The player's choices in Settings → Game: folders when they can't be found (or the wrong one was), and a save. */
+export interface GameChoices {
+  gameDir?: string | null;
+  profileDir?: string | null;
+  /** A save's name (e.g. "save_003"); null or missing = always the newest. */
+  save?: string | null;
+}
+
+/** Kept next to the desktop app's own settings; the plain deck server uses the same file. */
+const CHOICES_FILE = process.env.VANTAGE_GAME_CHOICES ?? join(process.env.APPDATA ?? join(homedir(), '.config'), 'rl-vantage', 'vantage-game.json');
+
+export interface GamePayload {
+  gameDir: string | null;
+  /** 'auto' (found by Vantage), 'manual' (chosen in Settings), 'missing' */
+  gameFrom: 'auto' | 'manual' | 'missing';
+  profileDir: string | null;
+  profileFrom: 'auto' | 'manual' | 'missing';
+  profiles: ProfileInfo[];
+  saves: SaveHeader[];
+  /** The chosen save, or null for "always the newest". */
+  save: string | null;
 }
 
 export interface DeckStatus {
@@ -55,10 +80,21 @@ export class DeckState extends EventEmitter {
   private rereadQueued = false;
   private debounce: NodeJS.Timeout | undefined;
   private staleTimer: NodeJS.Timeout | undefined;
+  private choices: GameChoices = {};
+  private gameFrom: GamePayload['gameFrom'] = 'missing';
+  private profileFrom: GamePayload['profileFrom'] = 'missing';
+  /** The loaded save's file time, so a quicksave written over the chosen file is read again. */
+  private loadedMtime = 0;
+  private headers = new Map<string, SaveHeader>();
 
   async start(): Promise<void> {
-    const gameDir = await findGameDir();
-    const profileDir = await findProfileDir();
+    this.choices = await readFile(CHOICES_FILE, 'utf8').then((t) => JSON.parse(t) as GameChoices).catch(() => ({}));
+    let gameDir = this.choices.gameDir && isGameDir(this.choices.gameDir) ? this.choices.gameDir : undefined;
+    this.gameFrom = gameDir ? 'manual' : 'missing';
+    if (!gameDir) { gameDir = await findGameDir(); if (gameDir) this.gameFrom = 'auto'; }
+    let profileDir = this.choices.profileDir && isProfileDir(this.choices.profileDir) ? this.choices.profileDir : undefined;
+    this.profileFrom = profileDir ? 'manual' : 'missing';
+    if (!profileDir) { profileDir = await findProfileDir(); if (profileDir) this.profileFrom = 'auto'; }
     this.status.gameDir = gameDir ?? null;
     this.status.profileDir = profileDir ?? null;
     if (profileDir) this.keys = new KeyBindings(profileDir);
@@ -79,7 +115,7 @@ export class DeckState extends EventEmitter {
       void this.readNewestSave();
       const saveDir = join(profileDir, 'save');
       // The game writes a save as a temporary file and renames it: wait for it to settle.
-      this.watcher = watch(saveDir, () => {
+      if (existsSync(saveDir)) this.watcher = watch(saveDir, () => {
         clearTimeout(this.debounce);
         this.debounce = setTimeout(() => void this.readNewestSave(), 4000);
       });
@@ -108,8 +144,53 @@ export class DeckState extends EventEmitter {
   stop(): void {
     this.watcher?.close();
     this.tail?.stop();
+    void this.keys?.stop();
     clearTimeout(this.debounce);
     clearTimeout(this.staleTimer);
+  }
+
+  /** For Settings → Game: where the game and profile are, every profile, and the saves in this one. */
+  async gamePayload(): Promise<GamePayload> {
+    const dir = this.status.profileDir;
+    const files = dir && existsSync(join(dir, 'save')) ? await listSaves(join(dir, 'save')).catch(() => []) : [];
+    const saves = await Promise.all(files.map(async (f) => {
+      const key = `${f.path}|${f.modified.getTime()}`;
+      if (!this.headers.has(key)) this.headers.set(key, await peekSave(f, this.names));
+      return this.headers.get(key)!;
+    }));
+    return { gameDir: this.status.gameDir, gameFrom: this.gameFrom, profileDir: dir, profileFrom: this.profileFrom, profiles: await listProfiles(), saves, save: this.choices.save ?? null };
+  }
+
+  /**
+   * Change the player's choices. A folder is checked first ('notgame' / 'notprofile' if it isn't one); '' or null
+   * goes back to finding it automatically. Changing a folder starts the deck afresh; changing the save reads it.
+   */
+  async setGame(patch: GameChoices): Promise<'ok' | 'notgame' | 'notprofile' | 'nosave'> {
+    if (patch.gameDir && !isGameDir(patch.gameDir)) return 'notgame';
+    if (patch.profileDir && !isProfileDir(patch.profileDir)) return 'notprofile';
+    const next: GameChoices = { ...this.choices };
+    if ('gameDir' in patch) next.gameDir = patch.gameDir || null;
+    if ('profileDir' in patch) { next.profileDir = patch.profileDir || null; next.save = null; }
+    if ('save' in patch) {
+      if (patch.save && this.status.profileDir && !(await listSaves(join(this.status.profileDir, 'save')).catch(() => [])).some((s) => s.name === patch.save)) return 'nosave';
+      next.save = patch.save || null;
+    }
+    await mkdir(dirname(CHOICES_FILE), { recursive: true });
+    await writeFile(CHOICES_FILE, JSON.stringify(next, null, 2));
+    const foldersChanged = 'gameDir' in patch || 'profileDir' in patch;
+    this.choices = next;
+    if (foldersChanged) {
+      this.stop();
+      Object.assign(this, { galaxy: null, save: null, live: null, fleet: null, keys: null, names: undefined, map: undefined, models: undefined });
+      this.modelCache.clear();
+      this.loadedMtime = 0;
+      this.status = { gameDir: null, profileDir: null, save: 'idle', saveFile: null, saveError: null, live: 'missing' };
+      this.emit('status');
+      void this.start().catch((e) => { this.status.saveError = String(e); this.emit('status'); });
+    } else {
+      void this.readNewestSave();
+    }
+    return 'ok';
   }
 
   private setLive(v: string): void {
@@ -124,13 +205,15 @@ export class DeckState extends EventEmitter {
     this.reading = true;
     try {
       const saves = await listSaves(join(this.status.profileDir, 'save'));
-      const newest = saves[0];
+      // The chosen save if there is one (and it still exists), otherwise the newest.
+      const newest = saves.find((s) => s.name === this.choices.save) ?? saves[0];
       if (!newest) return;
-      if (this.save && this.status.saveFile === newest.name && this.status.save === 'ready') return;
+      if (this.save && this.status.saveFile === newest.name && this.loadedMtime === newest.modified.getTime() && this.status.save === 'ready') return;
       this.status.save = 'reading';
       this.status.saveFile = newest.name;
       this.emit('status');
       this.save = await readSave(newest.path, { names: this.names, map: this.map });
+      this.loadedMtime = newest.modified.getTime();
       this.status.save = 'ready';
       this.status.saveError = null;
       this.emit('save');

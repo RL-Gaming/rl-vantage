@@ -73,6 +73,7 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
       if (url.pathname === '/api/save') return json(res, state.savePayload());
       if (url.pathname === '/api/trade') return json(res, state.tradePayload());
       if (url.pathname === '/api/status') return json(res, state.status);
+      if (url.pathname === '/api/game' && req.method === 'GET') return json(res, await state.gamePayload());
       // The licence, privacy policy and terms, shown in Settings → About and on first start.
       const legal = /^\/legal\/(license|privacy|terms)$/.exec(url.pathname);
       if (legal) {
@@ -83,8 +84,14 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
       if (url.pathname === '/api/keys' && req.method === 'GET') return state.keys ? json(res, await state.keys.payload()) : json(res, null, 404);
       if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
         if (!ownPage(req, port)) return json(res, { result: 'forbidden' }, 403);
-        if (!state.keys) return json(res, { result: 'noprofile' }, 404);
         const b = await readBody(req);
+        // Settings → Game: folders and save. Works before any profile is found (that's when it's needed most).
+        if (url.pathname === '/api/game') {
+          const patch: Record<string, string | null> = {};
+          for (const k of ['gameDir', 'profileDir', 'save']) if (k in b) patch[k] = b[k] == null ? null : String(b[k]).trim();
+          return json(res, { result: await state.setGame(patch) });
+        }
+        if (!state.keys) return json(res, { result: 'noprofile' }, 404);
         if (url.pathname === '/api/focus-game') return json(res, { result: await state.keys.focusGame() });
         if (url.pathname === '/api/mouse-home') return json(res, { result: await state.keys.mouseHome() });
         const kind = String(b.kind ?? ''), id = String(b.id ?? '');

@@ -10,7 +10,7 @@
 //   Windows won't let you drag such a window, so Settings has a screen picker, and the tray icon can always show it,
 //   move it to a screen or quit. The KEYS tab and Settings turn focus back on while open.
 
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, screen, shell, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, safeStorage, screen, shell, Tray } from 'electron';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, release as osRelease } from 'node:os';
 import { deflateSync } from 'node:zlib';
@@ -219,6 +219,11 @@ ipcMain.handle('vantage:set', (_e, key, value) => {
   return pageSettings();
 });
 ipcMain.handle('vantage:displays', () => displays());
+// Windows' own folder picker, for Settings → Game when Vantage can't find X4 or the profile.
+ipcMain.handle('vantage:pickFolder', async (_e, title, start) => {
+  const r = await dialog.showOpenDialog(win, { title: String(title ?? 'Choose a folder'), defaultPath: start ? String(start) : undefined, properties: ['openDirectory'] });
+  return r.canceled ? null : r.filePaths[0] ?? null;
+});
 // ---- bug reports: only sent when the player presses SEND -------------------------------------------
 
 const repo = () => [].concat(PKG.build?.publish ?? [])[0] ?? {};
