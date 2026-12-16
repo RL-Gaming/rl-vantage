@@ -139,8 +139,8 @@ affiliated with Egosoft.
     focus back on. Settings → Deck window has a screen picker; a tray icon (drawn in code) shows the window, moves it
     to a screen, or quits; starting Vantage again brings the window back onto a screen.
   - Settings dialog (`ui/settings.js`): Game, Updates, Look and layout, Deck window, Help, About.
-  - Look and layout (`ui/look.js`, loaded first; localStorage `vantage.look`): accent colour (the design's eight
-    faction colours; CSS follows `--teal`/`--teal-bg`, the maps via `TEAL` and `OWNER_COLOURS.player` on the
+  - Look and layout (`ui/look.js`, loaded first; localStorage `vantage.look`): accent colour (the design's eight faction
+    colours plus Xenon red, Kha'ak pink, Ministry lime, and Vigor black, which turns the deck's grounds black; CSS follows `--teal`/`--teal-bg`, the maps via `TEAL` and `OWNER_COLOURS.player` on the
     `vantage-look` event), size (Electron `setZoomFactor` through `vantageApp.setZoom`; untested in the app), tabs on
     the bar, cockpit panel pages and key banks to show. Not done from the design: right-click a tab into its own window.
   - Unsigned: Windows SmartScreen warns on first install. No app icon yet.

@@ -6,7 +6,11 @@
   const ACCENTS = [
     ['teal', 'Vantage teal', '#3DDBC3'], ['argon', 'Argon blue', '#5B9BFF'], ['teladi', 'Teladi green', '#7BD957'],
     ['paranid', 'Paranid violet', '#B48CFF'], ['split', 'Split orange', '#FF9A3D'], ['boron', 'Boron aqua', '#4FE0F0'],
-    ['terran', 'Terran white', '#E8EEF4'], ['antigone', 'Antigone gold', '#F2C94C']];
+    ['terran', 'Terran white', '#E8EEF4'], ['antigone', 'Antigone gold', '#F2C94C'],
+    ['xenon', 'Xenon red', '#FF3B3B'], ['khaak', "Kha'ak pink", '#FF4FD8'], ['ministry', 'Ministry lime', '#C6FF3D'],
+    // Black can't be a highlight on a dark deck, so Vigor black turns the deck itself black with silver highlights.
+    ['vigor', 'Vigor black', '#C9D3DD', { '--ground': '#000000', '--ground-2': '#000000', '--panel': '#07090B', '--border': '#1A2027', '--border-2': '#222A33' }]];
+  const THEMED = ['--ground', '--ground-2', '--panel', '--border', '--border-2'];
   const SIZES = [0.8, 0.9, 1, 1.1, 1.25];
   const DEFAULT = { accent: 'teal', size: 1, hiddenTabs: [], hiddenPages: [], hiddenBanks: [] };
   const KEY = 'vantage.look';
@@ -14,10 +18,14 @@
   let look = { ...DEFAULT };
   try { look = { ...DEFAULT, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* defaults */ }
 
-  const colour = () => (ACCENTS.find((a) => a[0] === look.accent) ?? ACCENTS[0])[2];
+  const accent = () => ACCENTS.find((a) => a[0] === look.accent) ?? ACCENTS[0];
+  const colour = () => accent()[2];
 
   function apply() {
-    document.documentElement.style.setProperty('--teal', colour());
+    const root = document.documentElement.style;
+    root.setProperty('--teal', colour());
+    const theme = accent()[3] ?? {};
+    for (const v of THEMED) if (theme[v]) root.setProperty(v, theme[v]); else root.removeProperty(v);
     // In the desktop app the window zooms as a whole (maps and hit areas included); a browser has Ctrl + and Ctrl −.
     window.vantageApp?.setZoom?.(look.size);
   }

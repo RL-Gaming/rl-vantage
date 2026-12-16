@@ -82,8 +82,9 @@
     const toggles = (list, hidden, kind) => list.map((n) => `<button type="button" class="look-t" data-look="${kind}" data-name="${n}" aria-pressed="${!hidden.includes(n)}"><i></i>${n}</button>`).join('');
     return `<section class="set-card">
         <h3>ACCENT COLOUR</h3>
-        <div class="look-accents">${L.ACCENTS.map(([id, name, c]) => `<button type="button" class="look-t" data-accent="${id}" aria-pressed="${look.accent === id}"><span class="sw" style="background:${c}"></span>${name.toUpperCase()}</button>`).join('')}</div>
-        <p class="muted">Every highlight, and your ships and stations on the maps. Warnings stay amber and red whatever you pick.</p>
+        <div class="look-accents">${L.ACCENTS.map(([id, name, c]) => `<button type="button" class="look-t" data-accent="${id}" aria-pressed="${look.accent === id}"><span class="sw" style="background:${id === 'vigor' ? '#000' : c}"></span>${name.toUpperCase()}</button>`).join('')}</div>
+        <p class="muted">Every highlight, and your ships and stations on the maps. Warnings stay amber and red whatever you pick,
+          so with Xenon red they stand out less. Vigor black turns the deck black, with silver highlights.</p>
       </section>
       <section class="set-card">
         <h3>SIZE</h3>
