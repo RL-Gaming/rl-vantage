@@ -637,38 +637,49 @@
     banner.hidden = !locked;
     banner.textContent = locked ? 'X4 is running. It writes this file back when it closes, so changes made now would be lost: close X4 to change keys. You can still look.' : '';
 
-    const chips = (c, src) => c.bindings.filter((b) => src.test(b.source)).map((b) => `<span class="kchip">${esc(b.label)}</span>`).join('') || '<span class="muted">–</span>';
-    // Stick bindings can be changed or removed too: tap one, then press a button or move an axis.
-    const joyChips = (c) => c.bindings.filter((b) => /^JOY/.test(b.source)).map((b) => {
-      const on = editing && editing.kind === c.kind && editing.id === c.id && editing.oldSource === b.source && editing.oldCode === b.code && (editing.oldSgn ?? null) === (b.sgn ?? null);
-      return `<button type="button" class="kchip${on ? ' listening' : ''}" data-editjoy="${esc(b.code)}" data-src="${esc(b.source)}" data-sgn="${esc(b.sgn ?? '')}" ${locked ? 'disabled' : ''} title="Change this">${esc(b.label)}</button>`;
-    }).join('') || '<span class="muted">–</span>';
-    setHTML($('keys-rows'), list.length ? list.map((c) => {
-      const kb = c.bindings.filter((b) => b.source === 'KEYBOARD');
-      const isEdit = editing && editing.kind === c.kind && editing.id === c.id;
-      let kcell;
-      if (isEdit) {
-        // Press it on the keyboard, or pick it on screen (touch screens have no keyboard).
-        const opts = (keys.keylist ?? []).map((k) => `<option value="${esc(k.name)}"${k.name === editing.pick ? ' selected' : ''}>${esc(k.label)}</option>`).join('');
-        const removeB = editing.oldCode ? '<button type="button" class="kbtn red" data-remove="1">REMOVE</button>' : '';
-        if (c.kind === 'range') kcell = `<span class="kchip listening">MOVE AN AXIS…</span><span class="muted">a stick, throttle or pedal</span>
-          <button type="button" class="kbtn" data-cancel="1">CANCEL</button>${removeB}`;
-        else kcell = `<span class="kchip listening">PRESS A KEY OR STICK BUTTON…</span><span class="muted">or</span>
-          <select class="search key-pick" data-pick="1" aria-label="Key"><option value="">Choose a key</option>${opts}</select>
-          <button type="button" class="kbtn" data-mod="shift" aria-pressed="${Boolean(editing.shift)}">SHIFT</button>
-          <button type="button" class="kbtn" data-mod="ctrl" aria-pressed="${Boolean(editing.ctrl)}">CTRL</button>
-          <button type="button" class="kbtn teal" data-set="1" ${editing.pick ? '' : 'disabled'}>SET</button>
-          <button type="button" class="kbtn" data-cancel="1">CANCEL</button>${removeB}`;
-      } else {
-        kcell = kb.map((b) => {
-          const clash = clashes.get(`${c.kind}|${c.id}|${b.code}`);
-          return `<button type="button" class="kchip${clash ? ' clash' : ''}" data-edit="${esc(b.code)}" ${locked ? 'disabled' : ''} title="${clash ? esc('Also: ' + clash.join(', ')) : 'Change this key'}">${esc(b.label)}</button>`;
-        }).join('') + (!locked ? `<button type="button" class="kbtn" data-add="1" title="${c.kind === 'range' ? 'Add an axis' : 'Add a key or stick button'}">+</button>` : '') + (!kb.length && locked ? '<span class="muted">–</span>' : '');
+    // Each column edits its own kind: tap a binding to change or remove it, + to add one.
+    const MOUSE_OPTS = [
+      ['B:LEFT', 'Left button'], ['B:RIGHT', 'Right button'], ['B:MIDDLE', 'Middle button'], ['B:SIDE1', 'Side button 1'],
+      ['B:SIDE2', 'Side button 2'], ['B:LEFT_RIGHT', 'Left + right together'], ['W:1', 'Wheel up'], ['W:-1', 'Wheel down'],
+      ['A:X', 'Mouse left-right'], ['A:Y', 'Mouse up-down'], ['A:Z', 'Wheel']];
+    const sameAs = (b, c) => editing && editing.kind === c.kind && editing.id === c.id && editing.oldSource === b.source
+      && editing.oldCode === b.code && (editing.oldSgn ?? null) === (b.sgn ?? null);
+    const chipsOf = (c, mode, test, title) => c.bindings.filter((b) => test(b.source)).map((b) => {
+      const clash = mode === 'key' ? clashes.get(`${c.kind}|${c.id}|${b.code}`) : null;
+      return `<button type="button" class="kchip${clash ? ' clash' : ''}${sameAs(b, c) ? ' listening' : ''}" data-edit="${esc(b.code)}" data-src="${esc(b.source)}" data-sgn="${esc(b.sgn ?? '')}" data-mode="${mode}" ${locked ? 'disabled' : ''} title="${clash ? esc('Also: ' + clash.join(', ')) : title}">${esc(b.label)}</button>`;
+    }).join('');
+    const addB = (mode, title) => (locked ? '' : `<button type="button" class="kbtn" data-add="${mode}" title="${title}">+</button>`);
+    const editor = (c) => {
+      const removeB = editing.oldCode ? '<button type="button" class="kbtn red" data-remove="1">REMOVE</button>' : '';
+      const end = `<button type="button" class="kbtn" data-cancel="1">CANCEL</button>${removeB}`;
+      const mods = `<button type="button" class="kbtn" data-mod="shift" aria-pressed="${Boolean(editing.shift)}">SHIFT</button>
+        <button type="button" class="kbtn" data-mod="ctrl" aria-pressed="${Boolean(editing.ctrl)}">CTRL</button>`;
+      if (editing.mode === 'stick') return `<span class="kchip listening">${c.kind === 'range' ? 'MOVE AN AXIS…' : 'PRESS A BUTTON, PUSH A HAT OR MOVE AN AXIS…'}</span>${end}`;
+      if (editing.mode === 'mouse') {
+        const opts = MOUSE_OPTS.filter(([v]) => (c.kind === 'range') === v.startsWith('A:')).map(([v, t]) => `<option value="${v}"${v === editing.pick ? ' selected' : ''}>${t}</option>`).join('');
+        return `${c.kind === 'range' ? '' : '<span class="kchip listening mouse-catch" data-catch="1" title="Click or scroll here with the mouse">CLICK OR SCROLL HERE…</span><span class="muted">or</span>'}
+          <select class="search key-pick" data-pick="1" aria-label="Mouse"><option value="">Choose</option>${opts}</select>${c.kind === 'range' ? '' : mods.replace(/<button[^>]*data-mod="ctrl"[\s\S]*$/, '')}
+          <button type="button" class="kbtn teal" data-set="1" ${editing.pick ? '' : 'disabled'}>SET</button>${end}`;
       }
+      const opts = (keys.keylist ?? []).map((k) => `<option value="${esc(k.name)}"${k.name === editing.pick ? ' selected' : ''}>${esc(k.label)}</option>`).join('');
+      return `<span class="kchip listening">PRESS A KEY…</span><span class="muted">or</span>
+        <select class="search key-pick" data-pick="1" aria-label="Key"><option value="">Choose a key</option>${opts}</select>${mods}
+        <button type="button" class="kbtn teal" data-set="1" ${editing.pick ? '' : 'disabled'}>SET</button>${end}`;
+    };
+    setHTML($('keys-rows'), list.length ? list.map((c) => {
+      const isEdit = editing && editing.kind === c.kind && editing.id === c.id;
+      const cell = (mode, test, addTitle, chipTitle, canAdd = true) => {
+        if (isEdit && editing.mode === mode) return editor(c);
+        const chips = chipsOf(c, mode, test, chipTitle);
+        return (chips + (canAdd ? addB(mode, addTitle) : '')) || '<span class="muted">–</span>';
+      };
+      const kcell = cell('key', (s) => s === 'KEYBOARD', 'Add a key', 'Change this key', c.kind !== 'range');
+      const jcell = cell('stick', (s) => /^JOY/.test(s), c.kind === 'range' ? 'Add a stick axis' : 'Add a stick or pad button', 'Change this');
+      const mcell = cell('mouse', (s) => /^MOUSE/.test(s), c.kind === 'range' ? 'Add a mouse axis' : 'Add a mouse button', 'Change this');
       const tag = c.kind === 'state' ? '<span class="tag">HOLD</span>' : c.kind === 'range' ? '<span class="tag">AXIS</span>' : '';
       return `<tr data-kind="${c.kind}" data-id="${esc(c.id)}" class="${isEdit ? 'editing' : ''}">
         <td><div class="kname">${esc(c.name)} ${tag}${DECK_IDS.has(c.id) ? '<span class="tag teal">DECK</span>' : ''}</div><div class="sub">${esc(c.section)}</div></td>
-        <td class="kcell">${kcell}</td><td>${joyChips(c)}</td><td>${chips(c, /^MOUSE/)}</td></tr>`;
+        <td class="kcell">${kcell}</td><td class="kcell">${jcell}</td><td class="kcell">${mcell}</td></tr>`;
     }).join('') : '<tr><td colspan="4" class="muted">Nothing matches.</td></tr>');
 
     const bound = all.filter((c) => c.bindings.some((b) => b.source === 'KEYBOARD')).length;
@@ -779,12 +790,12 @@
     const c = controlOf(row.dataset.kind, row.dataset.id);
     if (e.target.closest('[data-cancel]')) { editing = null; return renderTab(); }
     if (e.target.closest('[data-remove]')) return void saveKey(null);
-    const edit = e.target.closest('[data-edit]'), add = e.target.closest('[data-add]'), joy = e.target.closest('[data-editjoy]');
-    if ((edit || add || joy) && c) {
+    const edit = e.target.closest('[data-edit]'), add = e.target.closest('[data-add]');
+    if ((edit || add) && c) {
       editing = {
         kind: c.kind, id: c.id, name: c.name, pick: '', shift: false, ctrl: false,
-        oldCode: edit ? edit.dataset.edit : joy ? joy.dataset.editjoy : null,
-        oldSource: joy ? joy.dataset.src : 'KEYBOARD', oldSgn: joy?.dataset.sgn || null
+        mode: edit ? edit.dataset.mode : add.dataset.add,
+        oldCode: edit ? edit.dataset.edit : null, oldSource: edit ? edit.dataset.src : null, oldSgn: edit?.dataset.sgn || null
       };
       pads.armCapture();
       window.vantageApp?.wantFocus(true); // pull the keyboard to the deck, so the next key press arrives here
@@ -793,8 +804,43 @@
     }
     const mod = e.target.closest('[data-mod]');
     if (mod && editing) { editing[mod.dataset.mod] = !editing[mod.dataset.mod]; return renderTab(); }
-    if (e.target.closest('[data-set]') && editing?.pick) return void saveKey(`INPUT_KEYCODE_${editing.pick}${editing.shift ? '_SHIFT' : ''}${editing.ctrl ? '_CONTROL' : ''}`);
+    if (e.target.closest('[data-set]') && editing?.pick) {
+      const mod = `${editing.shift ? '_SHIFT' : ''}${editing.ctrl ? '_CONTROL' : ''}`;
+      if (editing.mode !== 'mouse') return void saveKey(`INPUT_KEYCODE_${editing.pick}${mod}`);
+      return void saveBinding(mouseBinding(editing.pick, editing.shift ? '_SHIFT' : '')); // X4 pairs mouse with Shift only
+    }
   });
+  // Mouse: X4's names for the buttons, wheel and axes. "B:" a button, "W:" a wheel turn (Z with a direction), "A:" an axis.
+  function mouseBinding(pick, mod) {
+    const [t, v] = pick.split(':');
+    if (t === 'B') return { source: 'MOUSEBUTTONS', code: `INPUT_MOUSEBUTTON_${v}${mod}` };
+    if (t === 'W') return { source: 'MOUSEAXES', code: `INPUT_MOUSEAXIS_Z${mod}`, sgn: v };
+    return { source: 'MOUSEAXES', code: `INPUT_MOUSEAXIS_${v}` };
+  }
+  // Click or scroll on the box while adding a mouse binding. Browser buttons: 0 left, 1 middle, 2 right, 3/4 side.
+  const MOUSE_BUTTONS = ['LEFT', 'MIDDLE', 'RIGHT', 'SIDE1', 'SIDE2'];
+  const catchMod = (e) => (e.shiftKey || editing.shift ? '_SHIFT' : ''); // the game's own files pair the mouse with Shift only
+  $('keys-rows').addEventListener('mousedown', (e) => {
+    if (!e.target.closest('[data-catch]') || editing?.mode !== 'mouse') return;
+    e.preventDefault();
+    const both = (e.buttons & 3) === 3;
+    const name = both ? 'LEFT_RIGHT' : MOUSE_BUTTONS[e.button];
+    if (!name) return;
+    if (e.button === 0 && !both) { // wait a moment: the right button may follow for "left + right together"
+      const mod = catchMod(e);
+      setTimeout(() => { if (editing?.mode === 'mouse' && !editing.both) void saveBinding(mouseBinding('B:LEFT', mod)); }, 250);
+      return;
+    }
+    if (both) editing.both = true;
+    void saveBinding(mouseBinding(`B:${name}`, catchMod(e)));
+  });
+  $('keys-rows').addEventListener('contextmenu', (e) => { if (e.target.closest('[data-catch]')) e.preventDefault(); });
+  $('keys-rows').addEventListener('auxclick', (e) => { if (e.target.closest('[data-catch]')) e.preventDefault(); });
+  $('keys-rows').addEventListener('wheel', (e) => {
+    if (!e.target.closest('[data-catch]') || editing?.mode !== 'mouse' || !e.deltaY) return;
+    e.preventDefault();
+    void saveBinding(mouseBinding(`W:${e.deltaY < 0 ? '1' : '-1'}`, catchMod(e)));
+  }, { passive: false });
   $('keys-rows').addEventListener('change', (e) => {
     if (e.target.dataset.pick && editing) { editing.pick = e.target.value; renderTab(); }
   });
@@ -807,8 +853,7 @@
   });
   // Capturing a new key: the next key pressed (with Shift and/or Ctrl) becomes the binding.
   window.addEventListener('keydown', (e) => {
-    if (!editing || tab !== 'KEYS') return;
-    if (editing.kind === 'range') { e.preventDefault(); toast('This control needs an axis: move a stick, throttle or pedal.', 'amber'); return; }
+    if (!editing || tab !== 'KEYS' || editing.mode !== 'key') return;
     if (/^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code)) return; // wait for the key that goes with them
     e.preventDefault();
     e.stopPropagation();
@@ -887,7 +932,7 @@
     }
 
     function capture(all) {
-      if (!editing || tab !== 'KEYS' || keys?.gameRunning) { base = null; return; }
+      if (!editing || editing.mode !== 'stick' || tab !== 'KEYS' || keys?.gameRunning) { base = null; return; }
       if (!base) { base = snapshot(); return; }
       for (const gp of all) {
         const k = keyOf(gp, all);
@@ -905,7 +950,7 @@
 
     function renderCard(all) {
       const el = $('keys-pads');
-      const sig = all.map((gp) => `${keyOf(gp, all)}:${gp.buttons.length}:${gp.axes.length}:${slotOf(gp, all)}`).join(',') + `|${Boolean(editing)}`;
+      const sig = all.map((gp) => `${keyOf(gp, all)}:${gp.buttons.length}:${gp.axes.length}:${slotOf(gp, all)}`).join(',') + `|${editing?.mode === 'stick'}`;
       if (sig === shape) return;
       shape = sig;
       const opts = (sel) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<option value="${n}"${n === sel ? ' selected' : ''}>X4 STICK ${n}</option>`).join('');
@@ -920,7 +965,7 @@
             <div class="sub">${gp.mapping === 'standard' ? 'Pad' : 'Joystick'} · ${gp.buttons.length} buttons · ${gp.axes.length} axes</div>
             <div class="pad-axes">${axes}</div><div class="pad-btns">${btns}</div></div>`;
         }).join('') : '<p class="pad-wake">Press a button on each stick, throttle, pedal set or pad to wake it.</p>'}
-        <p class="muted" style="margin:0">${editing ? 'Listening: press a button, push a hat or move an axis to bind it.' : 'Tap + or a stick binding in the list, then press the button or move the axis you want.'}
+        <p class="muted" style="margin:0">${editing?.mode === 'stick' ? 'Listening: press a button, push a hat or move an axis to bind it.' : 'Tap + in the STICK AND PAD column (or a stick binding), then press the button or move the axis you want.'}
         Set each device's number to the one X4 gives it in Settings → Controls → Manage controllers / joysticks.</p>
         ${new Set(all.map((gp) => slotOf(gp, all))).size < all.length ? '<p class="pad-wake" style="margin:6px 0 0">Two devices have the same X4 number: give each its own.</p>' : ''}`;
     }

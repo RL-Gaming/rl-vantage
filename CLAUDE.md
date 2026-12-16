@@ -109,6 +109,13 @@ affiliated with Egosoft.
   localStorage by device id), since the browser's order isn't X4's. Unchecked with real hardware: Chromium's raw axis
   order (HID usage: X, Y, Z, Rx, Ry, Rz, Slider, Dial; hat at axis 9), the pad triggers (LT → Z +, RT → RZ −, from the
   player's own file), and Chromium's limit of 4 devices.
+  - Each column (KEYBOARD, STICK AND PAD, MOUSE) has its own + and editor. Mouse: `INPUT_SOURCE_MOUSEBUTTONS` with
+    `INPUT_MOUSEBUTTON_LEFT|RIGHT|MIDDLE|SIDE1|SIDE2|LEFT_RIGHT[_SHIFT]`, and `INPUT_SOURCE_MOUSEAXES` with
+    `INPUT_MOUSEAXIS_X|Y|Z[_SHIFT]` (Z is the wheel; `sgn` on actions and states). The game's files pair the mouse with
+    Shift only, so Vantage offers no Ctrl there. Click or scroll on the box, or pick from the list. Axis controls
+    (ranges) take only stick or mouse axes. Unchecked: which wheel direction X4 calls `sgn="1"` (Vantage: wheel up).
+  - The installed app uses whatever deck server already holds port 8765; a test deck left running there serves old
+    server code to it. Don't leave test decks on 8765.
 - **Desktop app and updates** (2026-12-16): `electron/` (Electron 45, which runs Node 24, so it imports the `.ts`
   server directly; `asar` is off so type stripping can read the files).
   - `npm run app` runs it from source; `npm run dist` builds `out/Vantage-Setup-<version>.exe` (NSIS, per user, no

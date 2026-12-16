@@ -73,6 +73,17 @@ function bindingLabel(source: string, code: string, sgn?: string): string {
     const ax = /^INPUT_JOYAXIS_(\w+)$/.exec(code)?.[1];
     if (ax) return `J${slot} Axis ${ax.replace('SLIDER', 'Slider ')}${dir}`;
   }
+  const mb = /^INPUT_MOUSEBUTTON_([A-Z0-9]+(?:_RIGHT)?)((?:_SHIFT)?(?:_CONTROL)?)$/.exec(code);
+  const mods = (m: string) => `${m.includes('_SHIFT') ? 'Shift+' : ''}${m.includes('_CONTROL') ? 'Ctrl+' : ''}`;
+  if (source === 'MOUSEBUTTONS' && mb) {
+    const names: Record<string, string> = { LEFT: 'Left', RIGHT: 'Right', MIDDLE: 'Middle', SIDE1: 'Side 1', SIDE2: 'Side 2', LEFT_RIGHT: 'Left+Right' };
+    return `${mods(mb[2])}Mouse ${names[mb[1]] ?? mb[1]}`;
+  }
+  const ma = /^INPUT_MOUSEAXIS_([XYZ])((?:_SHIFT)?(?:_CONTROL)?)$/.exec(code);
+  if (source === 'MOUSEAXES' && ma) {
+    if (ma[1] === 'Z') return `${mods(ma[2])}Wheel${sgn === '1' ? ' ↑' : sgn === '-1' ? ' ↓' : ''}`;
+    return `${mods(ma[2])}Mouse ${ma[1] === 'X' ? 'left-right' : 'up-down'}${sgn === '-1' ? ' −' : sgn === '1' ? ' +' : ''}`;
+  }
   const dir = sgn === '-1' ? ' −' : sgn === '1' ? ' +' : '';
   return code.replace(/^INPUT_(XBUTTON|JOYAXIS|JOYBUTTON|MOUSEAXIS|MOUSEBUTTON|KEYCODE)_/, (_, k: string) =>
     ({ XBUTTON: 'Pad ', JOYAXIS: 'Axis ', JOYBUTTON: 'Button ', MOUSEAXIS: 'Mouse ', MOUSEBUTTON: 'Mouse ', KEYCODE: '' })[k] ?? '') + dir;
@@ -184,10 +195,12 @@ export interface KeyEdit {
 function checkBinding(source: string, code: string, sgn: string | null | undefined, kind: ControlKind): void {
   const ok = source === 'KEYBOARD' ? /^INPUT_KEYCODE_[A-Z0-9_]+$/.test(code)
     : /^JOYBUTTONS(_[2-8])?$/.test(source) ? /^INPUT_XBUTTON_([A-Z_]+|\d{1,3})$/.test(code)
-      : /^JOYAXES(_[2-8])?$/.test(source) ? /^INPUT_JOYAXIS_(X|Y|Z|RX|RY|RZ|SLIDER1|SLIDER2)$/.test(code) : false;
+      : /^JOYAXES(_[2-8])?$/.test(source) ? /^INPUT_JOYAXIS_(X|Y|Z|RX|RY|RZ|SLIDER1|SLIDER2)$/.test(code)
+        : source === 'MOUSEBUTTONS' ? /^INPUT_MOUSEBUTTON_(LEFT|RIGHT|MIDDLE|SIDE1|SIDE2|LEFT_RIGHT)(_SHIFT)?$/.test(code)
+          : source === 'MOUSEAXES' ? /^INPUT_MOUSEAXIS_(X|Y|Z)(_SHIFT)?$/.test(code) : false;
   if (!ok) throw new Error('bad key code');
   if (sgn != null && sgn !== '1' && sgn !== '-1') throw new Error('bad axis direction');
-  if (kind === 'range' && source !== 'KEYBOARD' && !/^JOYAXES/.test(source)) throw new Error('an axis control needs an axis');
+  if (kind === 'range' && !/^(JOY|MOUSE)AXES/.test(source)) throw new Error('an axis control needs an axis');
 }
 
 /** Applies one keyboard edit to the file's text, touching only that line. Throws if oldCode isn't bound. */
@@ -195,7 +208,7 @@ export function applyKeyEdit(xml: string, edit: KeyEdit): string {
   if (!/^INPUT_(ACTION|STATE|RANGE)_[A-Z0-9_]+$/.test(edit.id)) throw new Error('bad control id');
   const source = edit.source ?? 'KEYBOARD', oldSource = edit.oldSource ?? 'KEYBOARD';
   // An axis direction only means something for an action or state bound to an axis.
-  const sgn = /^JOYAXES/.test(source) && edit.kind !== 'range' ? (edit.sgn ?? '1') : null;
+  const sgn = /AXES/.test(source) && edit.kind !== 'range' ? (edit.sgn ?? '1') : null;
   if (edit.newCode !== null) checkBinding(source, edit.newCode, sgn, edit.kind);
   const all = elements(xml);
   const same = all.filter((e) => e.kind === edit.kind && e.attrs.id === edit.id);

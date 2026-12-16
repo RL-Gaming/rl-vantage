@@ -88,3 +88,19 @@ test('stick bindings: slots, buttons, hats and axes are labelled and edited the 
   assert.throws(() => applyKeyEdit(xml, { kind: 'action', id: 'INPUT_ACTION_X', oldCode: null, source: 'JOYBUTTONS_9', newCode: 'INPUT_XBUTTON_A' }));
   assert.throws(() => applyKeyEdit(xml, { kind: 'state', id: 'INPUT_STATE_X', oldCode: null, source: 'JOYAXES', newCode: 'INPUT_JOYAXIS_X', sgn: '2' }));
 });
+
+test('mouse bindings: buttons with Shift, wheel directions and axes', () => {
+  const xml = `<inputmap>
+  <state id="INPUT_STATE_FIRE_PRIMARY_WEAPON_AT_CURSOR" source="INPUT_SOURCE_MOUSEBUTTONS" code="INPUT_MOUSEBUTTON_MIDDLE_SHIFT"/>
+  <action id="INPUT_ACTION_ZOOM_IN" source="INPUT_SOURCE_MOUSEAXES" code="INPUT_MOUSEAXIS_Z" sgn="1"/>
+  <range id="INPUT_RANGE_STEERING_YAW" source="INPUT_SOURCE_MOUSEAXES" code="INPUT_MOUSEAXIS_X"/>
+</inputmap>`;
+  assert.deepEqual(readControls(xml, null).flatMap((c) => c.bindings.map((b) => b.label)).sort(), ['Mouse left-right', 'Shift+Mouse Middle', 'Wheel ↑']);
+  const side = applyKeyEdit(xml, { kind: 'action', id: 'INPUT_ACTION_X', oldCode: null, source: 'MOUSEBUTTONS', newCode: 'INPUT_MOUSEBUTTON_SIDE1' });
+  assert.match(side, /source="INPUT_SOURCE_MOUSEBUTTONS" code="INPUT_MOUSEBUTTON_SIDE1"\/>/);
+  const wheel = applyKeyEdit(xml, { kind: 'action', id: 'INPUT_ACTION_ZOOM_IN', oldSource: 'MOUSEAXES', oldCode: 'INPUT_MOUSEAXIS_Z', oldSgn: '1', source: 'MOUSEAXES', newCode: 'INPUT_MOUSEAXIS_Z_SHIFT', sgn: '-1' });
+  assert.match(wheel, /code="INPUT_MOUSEAXIS_Z_SHIFT" sgn="-1"/);
+  assert.throws(() => applyKeyEdit(xml, { kind: 'action', id: 'INPUT_ACTION_X', oldCode: null, source: 'MOUSEBUTTONS', newCode: 'INPUT_MOUSEBUTTON_SIDE9' }));
+  assert.throws(() => applyKeyEdit(xml, { kind: 'range', id: 'INPUT_RANGE_X', oldCode: null, source: 'MOUSEBUTTONS', newCode: 'INPUT_MOUSEBUTTON_LEFT' }));
+  assert.throws(() => applyKeyEdit(xml, { kind: 'range', id: 'INPUT_RANGE_X', oldCode: null, source: 'KEYBOARD', newCode: 'INPUT_KEYCODE_A' }));
+});
