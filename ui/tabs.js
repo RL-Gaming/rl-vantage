@@ -133,6 +133,9 @@
     ['SHIP', [
       ['DOCK', 'action', 'INPUT_ACTION_DOCK_ACTION'], ['LOOT MAGNET', 'state', 'INPUT_STATE_LOOTMAGNET', 'hold'],
       ['INTERACT', 'state', 'INPUT_STATE_INTERACTION_MENU'], ['HUD', 'action', 'INPUT_ACTION_TOGGLE_HUD']]],
+    ['DOCKED', [
+      ['UNDOCK', 'action', 'INPUT_ACTION_UNDOCK'], ['GET UP', 'action', 'INPUT_ACTION_GET_UP'],
+      ['SHIP INFO', 'action', 'INPUT_ACTION_OPEN_PLAYERSHIP_INFO'], ['DOCK MENU', 'state', 'INPUT_STATE_INTERACTION_MENU']]],
     ['MENUS', [
       ['MAP', 'action', 'INPUT_ACTION_OPEN_MAP'], ['SHIP INFO', 'action', 'INPUT_ACTION_OPEN_PLAYERSHIP_INFO'],
       ['MISSIONS', 'action', 'INPUT_ACTION_OPEN_MISSIONS'], ['PROPERTY', 'action', 'INPUT_ACTION_OPEN_PROPERTY_MENU']]],
@@ -227,7 +230,8 @@
     const seg = `<div class="radar-top"><span class="lbl">${esc(sectorTitle(s?.sectorMacro ?? mySector()).toUpperCase())}</span><span class="seg" role="group" aria-label="Radar range">${[10, 25, 50]
       .map((r) => `<button type="button" class="seg-b" data-range="${r}" aria-pressed="${r === radarKm}">${r} KM</button>`).join('')}</span></div>`;
     if (!s) return seg + needLive('The radar');
-    const w = Math.max(200, body.clientWidth), h = Math.max(160, body.clientHeight - 44);
+    // clientWidth/Height include the body's padding (16 px a side, 14 top and bottom); the svg must fit inside it.
+    const w = Math.max(200, body.clientWidth - 32), h = Math.max(160, body.clientHeight - 28 - 44);
     return `${seg}<svg class="radar" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Radar round your ship, north up">${radarSvg(s, w, h)}</svg>`;
   }
 
