@@ -73,6 +73,13 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
       if (url.pathname === '/api/save') return json(res, state.savePayload());
       if (url.pathname === '/api/trade') return json(res, state.tradePayload());
       if (url.pathname === '/api/status') return json(res, state.status);
+      // The licence, privacy policy and terms, shown in Settings → About and on first start.
+      const legal = /^\/legal\/(license|privacy|terms)$/.exec(url.pathname);
+      if (legal) {
+        const text = await readFile(join(ROOT, { license: 'LICENSE', privacy: 'PRIVACY.md', terms: 'TERMS.md' }[legal[1]]!), 'utf8');
+        res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(text);
+      }
       if (url.pathname === '/api/keys' && req.method === 'GET') return state.keys ? json(res, await state.keys.payload()) : json(res, null, 404);
       if (req.method === 'POST' && url.pathname.startsWith('/api/')) {
         if (!ownPage(req, port)) return json(res, { result: 'forbidden' }, 403);

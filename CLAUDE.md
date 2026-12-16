@@ -156,9 +156,8 @@ affiliated with Egosoft.
 ## Data sources
 
 1. **Save files.** These work with no mods.
-   - Profile: `C:\Users\Sky_R\Documents\Egosoft\X4\123652268\`
+   - Profile: `Documents\Egosoft\X4\<number>\` (this PC's is in `CLAUDE.local.md`).
    - Saves: `save\*.xml.gz`, gzipped XML, 25–56 MB each. Stream-parse them; never load a whole save.
-   - There's also a backup copy of the profile at `...\X4\123652268 - Copy\`. Ignore it.
    - Format details are in `docs/research.md`.
 2. **Live link.** This needs mods.
    - Two Nexus mods are needed: the X4-External-App game mod (Nexus mod 818) and djfhe's
@@ -170,9 +169,17 @@ affiliated with Egosoft.
 
 ## Machine paths
 
-- **Game:** `G:\SteamLibrary\steamapps\common\X4 Foundations`. Its extensions are DLCs only: boron, pirate, split, terran.
-- **Screens:** 2560×1440 (main), 2560×1440, and 1920×1080. The deck targets the 1920×1080 screen or a floating window.
-- **Spooner reference install:** `C:\Users\Sky_R\Documents\Spooner Systems Star Citizen\`. Read its docs only.
+In `CLAUDE.local.md` (not committed): this PC's game folder, X4 profile and screens.
+
+## Going public (the user's plan: private while testing, then public for all X4 players)
+
+- Licence chosen: © RL-Gaming, all rights reserved, source visible (`LICENSE`, `TERMS.md`, `PRIVACY.md`,
+  shown on first start and in Settings → About). Write our own wording; never copy Spooner's.
+- Before making the repo public: squash the git history into one fresh commit (old commits hold this PC's
+  paths and profile number) and force-push, with the user's OK; then the user flips the repo to public.
+- After: updates need no token; reword the token text in Settings → Updates; bug reports from players
+  without a token go through OPEN ON GITHUB (needs a GitHub account).
+- Update `PRIVACY.md`/`TERMS.md` dates and `TERMS_DATE` in `ui/settings.js` together when they change.
 
 ## Open questions
 

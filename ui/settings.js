@@ -143,10 +143,21 @@
       </section>`;
   }
 
+  let legalShown = '', legalText = '';
+  async function legal(name) {
+    if (legalShown === name) { legalShown = ''; return ''; }
+    legalShown = name;
+    legalText = await (await fetch('/legal/' + name)).text().catch(() => 'Couldn\'t load it.');
+    return legalText;
+  }
+
   function renderAbout() {
     return `<section class="set-card">
         <h3>VANTAGE${info?.version ? ' ' + esc(info.version) : ''}</h3>
         <p>Unofficial, free, fan-made; not made or endorsed by Egosoft. X4: Foundations and its content belong to Egosoft GmbH.</p>
+        <p>Copyright © 2026 RL-Gaming. All rights reserved. Free to use; the code is public to read, not to copy, change or republish.</p>
+        <div class="set-row">${['terms', 'privacy', 'license'].map((n) => `<button type="button" class="key" data-legal="${n}" aria-pressed="${legalShown === n}">${{ terms: 'TERMS', privacy: 'PRIVACY POLICY', license: 'LICENCE' }[n]}</button>`).join('')}</div>
+        ${legalShown ? `<pre class="bug-preview legal-text">${esc(legalText)}</pre>` : ''}
         <p class="muted">Made for the RL-Gaming community. The 3D models come from your own copy of the game, built on your PC
           while Vantage runs; none are shipped with it.</p>
       </section>
@@ -221,6 +232,8 @@
     if (e.target.id === 'settings') return close(); // the dimmed area round the dialog
     const sec = e.target.closest('.set-sec');
     if (sec) { section = sec.dataset.sec; return render(); }
+    const lg = e.target.closest('[data-legal]');
+    if (lg) { await legal(lg.dataset.legal); return render(); }
     if (e.target.closest('#bug-send')) return void report('send');
     if (e.target.closest('#bug-browser')) return void report('browser');
     if (e.target.closest('#bug-save')) return void report('save');
@@ -266,6 +279,24 @@
   });
   $('btn-min').addEventListener('click', () => void app?.minimize());
   if (app) for (const el of document.querySelectorAll('.app-only')) el.hidden = false;
+
+  // ---- first start: what Vantage is, and the terms -----------------------------------------------
+
+  const TERMS_DATE = '2026-12-16'; // TERMS.md's "Last changed": a new date asks again
+  if (localStorage.getItem('vantage.terms') !== TERMS_DATE) $('welcome').hidden = false;
+  $('welcome').addEventListener('click', async (e) => {
+    const lg = e.target.closest('[data-legal]');
+    if (lg) {
+      const pre = $('welcome-legal');
+      if (pre.dataset.name === lg.dataset.legal && !pre.hidden) { pre.hidden = true; return; }
+      pre.textContent = await (await fetch('/legal/' + lg.dataset.legal)).text().catch(() => "Couldn't load it.");
+      pre.dataset.name = lg.dataset.legal;
+      pre.hidden = false;
+      return;
+    }
+    if (e.target.closest('#welcome-agree')) { localStorage.setItem('vantage.terms', TERMS_DATE); $('welcome').hidden = true; }
+    if (e.target.closest('#welcome-quit')) void app?.quit();
+  });
 
   // ---- start ----------------------------------------------------------------------------------
 

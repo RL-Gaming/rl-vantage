@@ -17,7 +17,7 @@
     "dist": "electron-builder --win --publish never",
     "release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1"
   },
-  "license": "UNLICENSED",
+  "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
     "electron-updater": "^6.8.11",
     "saxes": "^6.0.0",
@@ -33,7 +33,7 @@
   "build": {
     "appId": "com.rl-gaming.vantage",
     "productName": "Vantage",
-    "copyright": "RL-Gaming community. Unofficial, free, fan-made; not made or endorsed by Egosoft.",
+    "copyright": "Copyright © 2026 RL-Gaming. All rights reserved.",
     "directories": {
       "output": "out"
     },
@@ -42,6 +42,9 @@
       "src/**",
       "ui/**",
       "package.json",
+      "LICENSE",
+      "PRIVACY.md",
+      "TERMS.md",
       "!**/*.test.ts"
     ],
     "asar": false,
@@ -70,5 +73,6 @@
         "releaseType": "release"
       }
     ]
-  }
+  },
+  "author": "RL-Gaming"
 }

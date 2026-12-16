@@ -144,7 +144,7 @@ a{color:#3DDBC3}a:hover{color:#8FF0E0}
 <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px">
 <section class="vs-card">
 <div><h2 class="vs-h">YOUR X4 KEYS</h2><div class="vs-sub" style="margin-top: 6px">Read from inputmap.xml in your profile folder</div></div>
-<span class="vs-mono" style="color: #EAF1F8">Documents\Egosoft\X4\123652268\inputmap.xml</span>
+<span class="vs-mono" style="color: #EAF1F8">Documents\Egosoft\X4\1234567\inputmap.xml</span>
 <div class="vs-row" style="gap: 18px"><span style="color: #3DDBC3; font: 600 13px 'Chakra Petch', sans-serif; letter-spacing: .1em">✓ FOUND</span><span style="color: #3DDBC3; font: 600 13px 'Chakra Petch', sans-serif; letter-spacing: .1em">✓ 3 BACKUPS (INPUTMAP_1–3)</span></div>
 <p style="margin: 0; font-size: 14px; line-height: 1.5; color: #B4C1CF"><span class="vs-mono" style="color: #EAF1F8; font-weight: 700">[N] of [N]</span> deck buttons have a keyboard key · the rest are on stick or not bound.</p>
 <div class="vs-row"><button class="vs-chip" type="button">ADD KEYS FOR THE REST</button><button class="vs-chip" type="button">PUT THESE BACK</button></div>
@@ -197,8 +197,8 @@ class Component extends DCLogic {
     const cur = defs.find((d) => d[0] === sec);
     const ck = (ok, label) => ({ label: (ok === true ? '✓ ' : ok === false ? '✗ ' : '… ') + label, style: 'font:600 13px \'Chakra Petch\',sans-serif;letter-spacing:.1em;color:' + (ok === true ? '#3DDBC3' : ok === false ? '#F2B33D' : '#8D9BAA') });
     const folders = [
-      { path: 'G:\\SteamLibrary\\steamapps\\common\\X4 Foundations', checks: [ck(true, 'GAME FOUND'), ck(true, '4 DLC'), ck(false, 'NO LIVE-LINK MODS')] },
-      { path: 'Documents\\Egosoft\\X4\\123652268', checks: [ck(true, 'PROFILE'), ck(true, '10 SAVES'), ck(true, 'NEWEST: QUICKSAVE')] }
+      { path: 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\X4 Foundations', checks: [ck(true, 'GAME FOUND'), ck(true, '4 DLC'), ck(false, 'NO LIVE-LINK MODS')] },
+      { path: 'Documents\\Egosoft\\X4\\1234567', checks: [ck(true, 'PROFILE'), ck(true, '10 SAVES'), ck(true, 'NEWEST: QUICKSAVE')] }
     ];
     const dot = (c) => 'font:700 16px/1.2 \'JetBrains Mono\',monospace;color:' + c;
     const link = [

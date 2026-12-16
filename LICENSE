@@ -1,0 +1,39 @@
+Vantage (RL-VANTAGE) licence
+
+Copyright (c) 2026 RL-Gaming (https://rl-gaming.com). All rights reserved.
+
+Vantage, its source code, design, text and artwork (together, "the Software") belong to RL-Gaming.
+The source code is published so that anyone can read it and check what the Software does. Publishing
+it does not give you any rights to it except those written below.
+
+1. Free to use. You may download, install and run official releases of the Software, free of charge,
+   for your own personal, non-commercial use.
+
+2. You may read the source code, and build and run it on your own computer for your own use, for
+   example to check how it works or to test a fix you want to send to RL-Gaming.
+
+3. Without RL-Gaming's written permission you may not:
+   a. copy, publish, share, sell, rent or give away the Software, or any part of its code, design or
+      artwork, other than linking to the official download;
+   b. change it and share or publish the changed version, or a fork of it;
+   c. use any part of it in another product or project;
+   d. remove or change this licence, the copyright notices or the credits in the Software;
+   e. use the names "Vantage" or "RL-VANTAGE", or RL-Gaming's name or logo, for anything that isn't
+      the official Software.
+
+4. Contributions. If you send RL-Gaming a change (for example a pull request), you agree that
+   RL-Gaming may use it in the Software, under this licence, with no payment owed to you.
+
+5. Official downloads come only from https://github.com/RL-Gaming/rl-vantage/releases and links on
+   rl-gaming.com.
+
+6. X4: Foundations. The Software is unofficial, free and fan-made. It is not made or endorsed by
+   Egosoft. X4: Foundations and its content belong to Egosoft GmbH. The Software ships none of the
+   game's files: it reads the copy of the game you already own, on your own computer.
+
+7. No warranty. The Software is provided "as is", without warranty of any kind, express or implied.
+   RL-Gaming is not liable for any claim, damage or loss arising from using it, including lost or
+   damaged save games, key bindings or game settings. Vantage backs up your key bindings before it
+   changes them, but you use it at your own risk.
+
+8. Permissions beyond this licence: ask RL-Gaming through https://rl-gaming.com.
