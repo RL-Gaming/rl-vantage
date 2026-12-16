@@ -253,3 +253,10 @@ button.badge:disabled { cursor: default; }
 .teal-key { border-color: var(--teal); color: var(--teal); }
 .key:disabled { opacity: .5; cursor: default; }
 .set-row .search { flex: 1; }
+.screens { display: flex; flex-wrap: wrap; gap: 10px; }
+.screen-b { width: 170px; min-height: 96px; background: var(--panel); border: 1px solid var(--border-2); border-radius: 5px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--text); }
+.screen-b b { font: 700 14px var(--head); letter-spacing: .14em; }
+.screen-b small { font: 600 10px var(--head); letter-spacing: .12em; color: var(--muted); }
+.screen-b:hover { border-color: var(--teal); }
+.screen-b[aria-pressed="true"] { border-color: var(--teal); background: #12302C; }
+.screen-b[aria-pressed="true"] small:last-child { color: var(--teal); }

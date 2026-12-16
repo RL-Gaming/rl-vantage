@@ -110,8 +110,10 @@ affiliated with Egosoft.
   - Updates: checks 5 s after start (if on) or on CHECK NOW, downloads in the background, header badge
     "UPDATE x · RESTART" installs and reopens (window place and size, and the tab, are remembered). Otherwise it
     installs when the app closes. Bump `version` in package.json for every release.
-  - `keepGameFocus` (default on) makes the window non-focusable so touching it leaves X4 in front; the KEYS tab and
-    Settings switch focus back on.
+  - `noFocus` (default **off**: 0.1.0 had it on, and Windows won't let you drag a non-focusable window, so the user
+    lost the window) makes the window non-focusable so touching it leaves X4 in front; KEYS and Settings switch
+    focus back on. Settings → Deck window has a screen picker; a tray icon (drawn in code) shows the window, moves it
+    to a screen, or quits; starting Vantage again brings the window back onto a screen.
   - Settings dialog (`ui/settings.js`): Updates, Deck window, About. The design's other sections are still to do.
   - Unsigned: Windows SmartScreen warns on first install. No app icon yet.
 - **Backlog (the user's requests):**

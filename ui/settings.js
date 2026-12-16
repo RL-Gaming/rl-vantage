@@ -70,14 +70,25 @@
       </section>`;
   }
 
+  let screens = null;
   function renderWindow() {
     if (!app) return NEED_APP;
     const s = info?.settings ?? {};
+    if (!screens) void app.displays().then((d) => { screens = d; render(); });
+    const list = (screens ?? []).map((d) => `<button type="button" class="screen-b" data-screen="${d.id}" aria-pressed="${d.current}">
+        <b>SCREEN ${d.n}</b><small>${d.width} × ${d.height}${d.primary ? ' · MAIN' : ''}</small><small>${d.current ? 'VANTAGE IS HERE' : 'MOVE HERE'}</small></button>`).join('');
     return `<section class="set-card">
+        <h3>WHICH SCREEN</h3>
+        <div class="screens">${list || '<span class="muted">Finding your screens…</span>'}</div>
+        <p class="muted">Tap a screen to move Vantage there, filling it. You can also drag the window by its title bar, and
+          the Vantage icon by the clock (system tray) can always show it, move it to a screen, or quit.</p>
+      </section>
+      <section class="set-card">
         <h3>DON'T TAKE FOCUS FROM X4</h3>
-        <div class="set-row"><span class="set-label">Touching the deck leaves X4 in front</span>${onOff('keepGameFocus', s.keepGameFocus)}</div>
-        <p class="muted">With this on, your taps and clicks work but the deck never becomes the active window, so X4 keeps
-          your keyboard, mouse and sticks. The KEYS tab and this screen switch it off while they're open, so you can type.</p>
+        <div class="set-row"><span class="set-label">Touching the deck leaves X4 in front</span>${onOff('noFocus', s.noFocus)}</div>
+        <p class="muted">With this on, your taps work but the deck never becomes the active window, so X4 keeps your keyboard,
+          mouse and sticks. Windows then won't let you drag it: put it on its screen first, using the buttons above.
+          The KEYS tab and this screen switch it off while they're open, so you can type.</p>
       </section>
       <section class="set-card">
         <h3>WHERE IT OPENS</h3>
@@ -113,6 +124,7 @@
 
   function open(sec) {
     if (sec) section = sec;
+    screens = null; // screens may have changed since last time
     $('settings').hidden = false;
     app?.wantFocus(true);
     render();
@@ -129,6 +141,8 @@
     if (e.target.id === 'settings') return close(); // the dimmed area round the dialog
     const sec = e.target.closest('.set-sec');
     if (sec) { section = sec.dataset.sec; return render(); }
+    const scr = e.target.closest('[data-screen]');
+    if (scr && app) { screens = await app.moveTo(Number(scr.dataset.screen)); return render(); }
     const set = e.target.closest('[data-set]');
     if (set && app) { info.settings = await app.set(set.dataset.set, set.dataset.val === '1'); return render(); }
     if (e.target.closest('#set-check') && app) { info.update = await app.checkForUpdates(); renderBadge(); return render(); }
