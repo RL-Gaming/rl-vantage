@@ -334,3 +334,31 @@ textarea.search { padding: 10px 12px; min-height: 64px; }
   .bar-right .key.icon-btn { min-width: 38px; padding: 0 8px; }
   .tab { padding: 0 7px; font-size: 13px; }
 }
+
+/* MISSIONS and STATION (Vantage Link v8) */
+.side.wide { flex-basis: 520px; max-width: 640px; }
+.mlist { display: flex; flex-direction: column; gap: 10px; overflow: auto; min-height: 0; padding-right: 4px; }
+.missions .search { margin: 0 0 12px; width: 100%; }
+.mcard { border: 1px solid var(--border); background: var(--ground-2); padding: 12px 14px; display: flex; flex-direction: column; gap: 5px; }
+.mcard.on { border-color: color-mix(in srgb, var(--teal) 55%, transparent); }
+.mtop { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.mtop b { font: 600 15px/1.25 var(--body); color: var(--bright); }
+.mdesc { margin: 2px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; max-height: 5.8em; overflow: hidden; }
+.mobj { margin: 2px 0 0; color: var(--text); font-size: 13px; }
+.mact { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 4px; }
+.mact .key { min-height: 40px; padding: 0 22px; }
+.mbar { height: 5px; background: var(--border); }
+.mbar i { display: block; height: 100%; background: var(--teal); }
+.tradebox { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.tradebox input { width: 90px; min-height: 36px; text-align: right; font-family: var(--mono); }
+.tradebox .key { min-height: 36px; padding: 0 12px; }
+.key.buy:not(:disabled) { color: var(--teal); border-color: color-mix(in srgb, var(--teal) 50%, transparent); }
+.key.sell:not(:disabled) { color: var(--blue); border-color: #6CA8FF77; }
+#hold-card .lbl { margin-bottom: 6px; }
+.missions, .station { display: flex; flex-wrap: wrap; align-items: stretch; }
+.missions > .table-card, .station > .table-card { flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; }
+.missions .side .card, .station .side .card { min-height: 0; }
+.tradebox input { background: var(--ground); color: var(--bright); border: 1px solid var(--border); padding: 0 8px; }
+.tradebox input:focus { outline: none; border-color: var(--teal); }
+#hold-card .list li, #inventory li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 2px; border-bottom: 1px solid var(--border); font-size: 14px; }
+#hold-card .list li.empty, #inventory li.empty { color: var(--muted); border: 0; }

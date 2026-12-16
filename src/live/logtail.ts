@@ -31,8 +31,18 @@ export function parseLine(line: string, at = Date.now()): LinkLine | null {
   return kind ? { kind, fields: parts, at } : null;
 }
 
+/** X4's own line when the player loads a game: "Loading saved game 'save_003', first pass". */
+export const LOADING = /Loading saved game '([^']+)'/;
+
+/** The last save the game loaded, from the whole log so far (null if none). */
+export function lastLoadedSave(text: string): string | null {
+  let name: string | null = null;
+  for (const m of text.matchAll(new RegExp(LOADING.source, 'g'))) name = m[1];
+  return name;
+}
+
 /**
- * Emits 'line' (LinkLine) for each Vantage line, 'reset' when the file is replaced
+ * Emits 'line' (LinkLine) for each Vantage line, 'loading' (save name) when the game loads a save, 'reset' when the file is replaced
  * (the game restarted), 'note' (string) for other log lines that mention Vantage, such as
  * script errors, and 'missing' while there is no log file.
  */
@@ -97,7 +107,9 @@ export class LogTail extends EventEmitter {
         const now = Date.now();
         for (const l of lines) {
           const parsed = parseLine(l, now);
+          const load = parsed ? null : LOADING.exec(l);
           if (parsed) this.emit('line', parsed);
+          else if (load) this.emit('loading', load[1]);
           else if (/vantage/i.test(l)) this.emit('note', l.replace(/[\r\n]+$/, '')); // e.g. script errors that name us
         }
       } finally {

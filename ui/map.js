@@ -106,6 +106,7 @@ function connectLive() {
     else render();
     renderSide();
   });
+  for (const kind of ['missions', 'docked', 'hold', 'done']) es.addEventListener(kind, (e) => document.dispatchEvent(new CustomEvent('vantage-info', { detail: { kind, data: JSON.parse(e.data) } })));
   es.addEventListener('fleet', (e) => {
     fleet = JSON.parse(e.data);
     fleetAt = Date.now();

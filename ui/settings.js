@@ -73,7 +73,7 @@
 
   let screens = null;
   // ---- Look and layout ----------------------------------------------------------------------------------------------
-  const ALL_TABS = ['COCKPIT', 'FLEET', 'EMPIRE', 'TRADE', 'FACTIONS', 'KEYS', 'MAP'];
+  const ALL_TABS = ['COCKPIT', 'FLEET', 'EMPIRE', 'TRADE', 'MISSIONS', 'STATION', 'FACTIONS', 'KEYS', 'MAP'];
   const ALL_PAGES = ['SHIP', 'RADAR', 'ENEMIES', 'NEAR ME', 'FLEET', 'LOG'];
   const ALL_BANKS = ['FLIGHT', 'COMBAT', 'PRIMARY WEAPONS', 'SECONDARY WEAPONS', 'SHIP', 'DOCKED', 'MENUS', 'GAME'];
   function renderLook() {

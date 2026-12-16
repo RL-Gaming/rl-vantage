@@ -154,6 +154,28 @@ affiliated with Egosoft.
   back), status `live: 'demo'` (badge LIVE · DEMO), and stops it on the first real line. Choice `demo` in
   `vantage-game.json` (Settings → Game). The page tours the tabs (not KEYS) every 12 s after a minute untouched;
   localStorage `vantage.tour`. Screenshots for the README are in `docs/screenshots/` (1920×1080, taken from the demo).
+- **Demo hand-over** (2026-12-16): the demo stops the moment X4 starts (a fresh log) or logs `Loading saved game '<name>'`,
+  and the deck then reads that save (until a newer save is written) instead of only the newest file (`gameSave` in
+  `DeckState`; at start, the log so far is scanned with `lastLoadedSave`).
+- **Missions, docked trading, hold** (Vantage Link v8, 2026-12-16, written but not yet seen in game):
+  - v8 adds a Lua part: `game-extension/vantage_link/ui.xml` registers `ui/vantage_link.lua` (environment "menus", like
+    the Ventures DLC's own `ui.xml`). The MD cue `LuaTick` raises `vantage.tick` every second (also on foot).
+  - Lua writes, every 3 s: `mission` (GetNumMissions / GetMissionDetails / GetMissionObjective), `offer`
+    (C.GetCurrentMissionOffers(…, true) + GetMissionOfferDetails), `missionsend`; `docked` / `ware` / `tradeend` (the
+    station is `C.GetContextByClass(ship, "container", false)`, offers from `GetTradeList(station, ship)`).
+    MD cue `Cargo` writes `hold` / `cargo` / `inv` / `cargoend`. `src/live/gameinfo.ts` groups them (SSE events
+    `missions`, `docked`, `hold`, `done`).
+  - Commands: the deck POSTs `/api/command` {verb accept|buy|sell, id, amount}; `Inbox` writes `<seq>|<verb>|<id>|<amount>`
+    lines to `<game>/extensions/vantage_link/inbox.txt` (cleared on answer, after 20 s, and when the game restarts).
+    Lua reads it with LuaJIT ffi `fopen` (relative to X4's working folder) and answers `VANTAGE|done|<seq>|<verb>|<result>`.
+    Accept = `SignalObject(actor, "accept", offerid)` (as the map menu's Accept); buy/sell = `AddTradeToShipQueue(offer,
+    ship, amount, true)` + `SignalObject(player, "docked_player_trade_added", ship)` (as the map's docked trade).
+  - Unchecked in game: whether X4 lets extension Lua load at all (its "UI safe mode" is about modified base-game UI
+    files, so new files should be fine), whether ffi `fopen` works (the `VANTAGE|lua|8|file=yes|...` line says), and
+    every line's fields. Pages: MISSIONS (offers with ACCEPT, your missions with objective/progress/time) and STATION
+    (docked station's wares with BUY/SELL, MAX; your hold and inventory).
+- **Splash** (2026-12-16): RL-Gaming splash on start (black, RL mark `ui/img/rl-mark.png` from the user's RL-WARS, "Gaming",
+  2.2 s minimum); the Electron window's background is black so there's no flash.
 - **Backlog (the user's requests):**
   - Read only, possible over the log link: active missions and objectives, mission offers.
   - Commands into the game, which need a way in: accepting missions, plotting routes, fleet commands. The log link

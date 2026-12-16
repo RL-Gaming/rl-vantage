@@ -152,7 +152,7 @@ function createWindow() {
     resizable: false,
     maximizable: false,
     fullscreenable: false,
-    backgroundColor: '#0B0F14',
+    backgroundColor: '#000000',
     title: 'Vantage',
     show: false,
     webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, sandbox: true }

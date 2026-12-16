@@ -31,3 +31,14 @@ test('demo: the bundled recording plays through the snapshot builder like the ga
   assert.ok(got.length >= 1);
   assert.equal(got[0].ship?.sectorMacro, 'cluster_01_sector001_macro');
 });
+
+test('log: the save the game loaded last', async () => {
+  const { lastLoadedSave } = await import('../src/live/logtail.ts');
+  const log = `[Init   ] 0.00 Loading saved game 'quicksave', first pass
+[Init   ] 695.71 Loading saved game 'quicksave', second pass
+[General] 900.00 something else
+[Init   ] 950.00 Loading saved game 'save_003', first pass
+`;
+  assert.equal(lastLoadedSave(log), 'save_003');
+  assert.equal(lastLoadedSave('nothing here'), null);
+});

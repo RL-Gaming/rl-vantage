@@ -18,6 +18,8 @@ to the game.
   your standings.
 - **Keys**: every X4 binding (keyboard, sticks, pads and mouse), searchable, and changeable while the game is
   closed (backed up first).
+- **Missions**: mission offers you can accept from the deck, and your missions with objectives and time left.
+- **Station**: when you're docked, what the station sells and buys, with BUY and SELL; your hold and inventory.
 - **Look and layout**: accent colours named after X4's factions, size, and which tabs, panels and key banks show.
 - **Demo**: while X4 isn't running, the deck plays about six minutes of recorded flying (badge **LIVE · DEMO**)
   and, left alone, shows each tab in turn. It stops the moment the game sends live data. Turn it off in

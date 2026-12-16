@@ -4,7 +4,7 @@
 'use strict';
 
 (() => {
-  const TAB_NAMES = ['COCKPIT', 'FLEET', 'EMPIRE', 'TRADE', 'FACTIONS', 'KEYS', 'MAP'];
+  const TAB_NAMES = ['COCKPIT', 'FLEET', 'EMPIRE', 'TRADE', 'MISSIONS', 'STATION', 'FACTIONS', 'KEYS', 'MAP'];
   let tab = localStorage.getItem('vantage.tab');
   if (!TAB_NAMES.includes(tab)) tab = 'MAP';
   let radarKm = Number(localStorage.getItem('vantage.radarKm')) || 25;
@@ -596,6 +596,112 @@
       <p class="muted" style="margin:0">Tap a run to see its sector on the map.</p>`);
   }
 
+  // ---- MISSIONS and STATION (Vantage Link v8) -------------------------------------------------------
+
+  let missions = null, docked = null, hold = null;
+  /** Commands sent and waiting for the game: seq -> { verb, id, label }; and the last answers by offer id. */
+  const sent = new Map(), answers = new Map();
+  const isLive = () => status?.live === 'live';
+  const NEED_V8 = 'Needs Vantage Link 8 and the game running: install it from Settings → Game (or <i>npm run link -- install</i>), then restart X4.';
+  const SAYS = { ok: 'DONE', gone: 'OFFER GONE', noactor: 'CAN\'T ACCEPT HERE', notdocked: 'NOT DOCKED', noship: 'NOT IN A SHIP', noamount: 'NO AMOUNT', unknown: 'NOT KNOWN' };
+  const timeStr = (s) => !(s > 0) ? '' : s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}m` : `${Math.floor(s / 60)}m ${String(Math.floor(s % 60)).padStart(2, '0')}s`;
+  const facName = (id) => factionName(id);
+
+  async function command(verb, id, amount, label) {
+    const r = await (await fetch('/api/command', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ verb, id, amount }) })).json().catch(() => ({ result: 'error' }));
+    if (r.result === 'sent') { sent.set(r.seq, { verb, id, label }); answers.set(id, { text: 'SENT…', cls: 'amber' }); }
+    else answers.set(id, { text: r.result === 'notlive' ? 'GAME NOT LIVE' : 'COULDN\'T SEND', cls: 'red' });
+    renderTab();
+  }
+
+  function renderMissions() {
+    const fresh = missions && Date.now() - missions.at < 15000;
+    $('offers-note').textContent = fresh ? `${missions.offers.length} OFFERS · LIVE` : '';
+    if (!missions) {
+      setHTML($('offers'), `<p class="muted">${NEED_V8}</p>`);
+      setHTML($('missions'), '<p class="muted">Your accepted missions show here, with their objectives and time left.</p>');
+      return;
+    }
+    const q = $('offer-q').value.trim().toLowerCase();
+    const offers = missions.offers.filter((o) => !q || [o.name, o.faction, facName(o.faction), o.subtype, o.type, o.where, o.description].join(' ').toLowerCase().includes(q))
+      .sort((a, b) => b.reward - a.reward);
+    setHTML($('offers'), offers.map((o) => {
+      const ans = answers.get(o.id);
+      return `<article class="mcard">
+        <div class="mtop"><b>${esc(o.name)}</b><span class="n teal">${o.reward ? fmt(o.reward) + ' Cr' : esc(o.rewardText)}</span></div>
+        <div class="sub">${esc(facName(o.faction))} · ${esc(o.subtype || o.type)}${o.difficulty ? ' · ' + esc(o.difficulty) : ''}${o.where ? ' · ' + esc(o.where) : ''}${o.duration > 0 ? ' · ' + timeStr(o.duration) : ''}</div>
+        ${o.rewardText && o.reward ? `<div class="sub">${esc(o.rewardText)}</div>` : ''}
+        <p class="mdesc">${esc(o.description)}</p>
+        <div class="mact">${ans ? `<span class="chip ${ans.cls}">${esc(ans.text)}</span>` : ''}
+          <button type="button" class="key" data-accept="${esc(o.id)}" data-label="${esc(o.name)}" ${isLive() ? '' : 'disabled'}>ACCEPT</button></div>
+      </article>`;
+    }).join('') || `<p class="muted">${q ? 'No offers match.' : 'No mission offers known right now. Offers show up as you fly near stations and ships that have them.'}</p>`);
+    const ms = [...missions.missions].sort((a, b) => b.active - a.active);
+    $('missions-note').textContent = `${ms.length} ACCEPTED`;
+    setHTML($('missions'), ms.map((m) => `<article class="mcard${m.active ? ' on' : ''}">
+        <div class="mtop"><b>${esc(m.name)}</b>${m.active ? '<span class="chip teal">ACTIVE</span>' : ''}</div>
+        <div class="sub">${esc(facName(m.faction))} · ${esc(m.subtype || m.type)}${m.reward ? ' · ' + fmt(m.reward) + ' Cr' : ''}${m.timeLeft > 0 ? ' · <span class="amber">' + timeStr(m.timeLeft) + ' left</span>' : ''}</div>
+        ${m.objective ? `<p class="mobj">▸ ${esc(m.objective)}${m.progressMax > 0 ? ` <span class="n">${m.progress}/${m.progressMax}</span>` : ''}</p>` : ''}
+        ${m.progressMax > 0 ? `<div class="mbar"><i style="width:${Math.min(100, m.progress / m.progressMax * 100)}%"></i></div>` : ''}
+      </article>`).join('') || '<p class="muted">No accepted missions.</p>');
+  }
+
+  function renderStation() {
+    const wares = docked?.station ? docked.wares : [];
+    const inHold = new Map((hold?.cargo ?? []).map((c) => [c.ware, c.amount]));
+    $('dock-title').textContent = docked?.station ? `DOCKED AT ${docked.name}` : 'DOCKED AT';
+    $('dock-note').textContent = docked?.station ? `${docked.code} · ${facName(docked.owner)}` : '';
+    const msg = !docked ? NEED_V8 : !docked.station ? 'Not docked. Land at a station to see what it trades, and buy or sell from here.' : !wares.length ? 'This station has nothing to trade with your ship.' : '';
+    $('dock-msg').hidden = !msg; setHTML($('dock-msg'), msg);
+    $('dock-table').hidden = !wares.length;
+    const cr = (n) => n.toLocaleString('en-GB', { maximumFractionDigits: n < 100 ? 2 : 0 });
+    const sorted = [...wares].sort((a, b) => a.side.localeCompare(b.side) * -1 || a.name.localeCompare(b.name));
+    setHTML($('dock-rows'), sorted.map((w) => {
+      const have = inHold.get(w.ware) ?? 0;
+      const max = w.side === 'sells' ? w.amount : Math.min(w.amount, have);
+      const ans = answers.get(w.offer);
+      return `<tr>
+        <td class="name">${esc(w.name)}</td>
+        <td><span class="chip ${w.side === 'sells' ? 'teal' : 'blue'}">${w.side === 'sells' ? 'SELLS' : 'BUYS'}</span></td>
+        <td class="r n">${cr(w.price)} Cr</td><td class="r n">${fmt(w.amount)}</td><td class="r n">${have ? fmt(have) : '–'}</td>
+        <td class="r"><div class="tradebox">${ans ? `<span class="chip ${ans.cls}">${esc(ans.text)}</span>` : ''}
+          <input type="number" min="1" max="${Number.isFinite(max) ? max : ''}" value="${Math.max(0, Math.min(Number.isFinite(max) ? max : 1, w.side === 'sells' ? 10 : have)) || ''}" data-amount="${esc(w.offer)}" aria-label="Amount">
+          <button type="button" class="key" data-max="${esc(w.offer)}" data-n="${Number.isFinite(max) ? max : 0}">MAX</button>
+          <button type="button" class="key ${w.side === 'sells' ? 'buy' : 'sell'}" data-trade="${esc(w.offer)}" data-verb="${w.side === 'sells' ? 'buy' : 'sell'}" data-label="${esc(w.name)}" ${isLive() && (w.side === 'sells' || have) ? '' : 'disabled'}>${w.side === 'sells' ? 'BUY' : 'SELL'}</button></div></td>
+      </tr>`;
+    }).join(''));
+    const used = hold?.capacity ? hold.capacity - hold.free : 0;
+    setHTML($('hold-card'), `<h2 class="h">YOUR HOLD</h2>
+      ${hold?.capacity ? `<div class="lbl">${fmt(used)} / ${fmt(hold.capacity)} m³ used</div><div class="mbar"><i style="width:${Math.min(100, used / hold.capacity * 100)}%"></i></div>` : ''}
+      <ol class="list">${(hold?.cargo ?? []).sort((a, b) => b.amount - a.amount).map((c) => `<li><span class="t">${esc(c.name)}</span><span class="d n">${fmt(c.amount)}</span></li>`).join('') || `<li class="empty">${hold ? 'Hold empty.' : 'Live from the game with Vantage Link 8.'}</li>`}</ol>`);
+    setHTML($('inventory'), (hold?.inventory ?? []).sort((a, b) => a.name.localeCompare(b.name)).map((c) => `<li><span class="t">${esc(c.name)}</span><span class="d n">${fmt(c.amount)}</span></li>`).join('') || `<li class="empty">${hold ? 'Nothing carried.' : 'Live from the game with Vantage Link 8.'}</li>`);
+  }
+
+  document.addEventListener('vantage-info', (e) => {
+    const { kind, data } = e.detail;
+    if (kind === 'missions') missions = data;
+    else if (kind === 'docked') docked = data;
+    else if (kind === 'hold') hold = data;
+    else if (kind === 'done') {
+      const s = sent.get(data.seq);
+      if (s) { sent.delete(data.seq); answers.set(s.id, { text: SAYS[data.result] ?? data.result.toUpperCase(), cls: data.result === 'ok' ? 'teal' : 'red' }); }
+    }
+    if (tab === 'MISSIONS' || tab === 'STATION') renderTab();
+  });
+  $('offer-q').addEventListener('input', renderTab);
+  $('page-MISSIONS').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-accept]');
+    if (b && !b.disabled) void command('accept', b.dataset.accept, 0, b.dataset.label);
+  });
+  $('page-STATION').addEventListener('click', (e) => {
+    const m = e.target.closest('[data-max]');
+    if (m) { const i = document.querySelector(`[data-amount="${CSS.escape(m.dataset.max)}"]`); if (i) i.value = m.dataset.n; return; }
+    const b = e.target.closest('[data-trade]');
+    if (!b || b.disabled) return;
+    const n = Math.floor(Number(document.querySelector(`[data-amount="${CSS.escape(b.dataset.trade)}"]`)?.value));
+    if (n > 0) void command(b.dataset.verb, b.dataset.trade, n, b.dataset.label);
+  });
+
   // ---- FACTIONS ------------------------------------------------------------
 
   function renderFactions() {
@@ -737,6 +843,8 @@
     else if (tab === 'EMPIRE') renderEmpire();
     else if (tab === 'TRADE') renderTrade();
     else if (tab === 'FACTIONS') renderFactions();
+    else if (tab === 'MISSIONS') renderMissions();
+    else if (tab === 'STATION') renderStation();
     else if (tab === 'KEYS') { void loadKeys(); renderKeys(); }
   }
 

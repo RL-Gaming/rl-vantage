@@ -5,7 +5,7 @@
 
 import { EventEmitter } from 'node:events';
 import { existsSync, watch, type FSWatcher } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,8 @@ import { GameNames } from '../gamedata/names.ts';
 import { fromYawPitchRoll, MeshBuilder, ModelLibrary, packMesh } from '../gamedata/models.ts';
 import { logPath } from '../install/link.ts';
 import { DemoPlayer } from '../live/demo.ts';
-import { LogTail } from '../live/logtail.ts';
+import { GameInfoBuilder, Inbox, type CommandResult, type Docked, type Hold, type MissionList } from '../live/gameinfo.ts';
+import { lastLoadedSave, LogTail } from '../live/logtail.ts';
 import { SnapshotBuilder, type FleetScan, type LiveSnapshot } from '../live/snapshot.ts';
 import { layoutGalaxy, type GalaxyLayout } from '../map/layout.ts';
 import { listSaves, peekSave, readSave, type SaveHeader, type SaveSummary } from '../save/reader.ts';
@@ -103,6 +104,15 @@ export class DeckState extends EventEmitter {
   private demoTimer: NodeJS.Timeout | undefined;
   /** When the game last sent a line (0 = not since start). */
   private realAt = 0;
+  /** The save the game loaded last (from its log), and when: read it rather than an older "newest" file. */
+  private gameSave: { name: string; at: number } | null = null;
+  /** Vantage Link v8: missions and offers, where you're docked, your hold; null until the game sends them. */
+  missions: MissionList | null = null;
+  docked: Docked | null = null;
+  hold: Hold | null = null;
+  /** What the Lua part said about itself ("lua", version, file=yes|no ...), or its last error. */
+  luaInfo: string[] | null = null;
+  private inbox: Inbox | null = null;
 
   async start(): Promise<void> {
     this.choices = await readFile(CHOICES_FILE, 'utf8').then((t) => JSON.parse(t) as GameChoices).catch(() => ({}));
@@ -150,6 +160,28 @@ export class DeckState extends EventEmitter {
         this.emit('fleet', f);
       });
       this.tail = new LogTail(logPath(profileDir), { fromEnd: true });
+      // The game is starting or loading a game: drop the demo straight away, and read the save being played.
+      const gameStirs = () => {
+        this.realAt = Date.now();
+        if (this.demo?.running) this.stopDemo();
+        else if (this.status.live === 'missing') this.setLive('waiting');
+      };
+      this.tail.on('reset', () => { gameStirs(); void this.inbox?.clear(); this.missions = this.docked = this.hold = null; });
+      const info = new GameInfoBuilder();
+      info.on('missions', (m: MissionList) => { this.missions = m; this.emit('missions', m); });
+      info.on('docked', (d: Docked) => { this.docked = d; this.emit('docked', d); });
+      info.on('hold', (h: Hold) => { this.hold = h; this.emit('hold', h); });
+      info.on('done', (r: CommandResult) => { void this.inbox?.answered(r.seq); this.emit('done', r); });
+      info.on('lua', (l: string[]) => { this.luaInfo = l; });
+      if (this.status.gameDir) this.inbox = new Inbox(join(this.status.gameDir, 'extensions', 'vantage_link', 'inbox.txt'));
+      this.tail.on('line', (l) => info.add(l));
+      this.tail.on('loading', (name: string) => {
+        gameStirs();
+        if (this.gameSave?.name === name && Date.now() - this.gameSave.at < 60_000) return; // its second pass
+        this.gameSave = { name, at: Date.now() };
+        void this.readNewestSave();
+      });
+      void this.findLoadedSave(logPath(profileDir));
       this.tail.on('line', (l) => {
         this.realAt = Date.now();
         if (this.demo?.running) this.stopDemo(); // the game is back: real data from now on
@@ -267,14 +299,35 @@ export class DeckState extends EventEmitter {
     this.emit('status');
   }
 
+  /** At start: which save the running (or last) game loaded, from the log so far. */
+  private async findLoadedSave(log: string): Promise<void> {
+    try {
+      const st = await stat(log);
+      if (st.size > 200 * 1024 * 1024) return;
+      const name = lastLoadedSave(await readFile(log, 'utf8'));
+      if (!name || this.gameSave) return;
+      // When it was loaded isn't in the log; the log's start (the game's start) stands in.
+      this.gameSave = { name, at: (st.birthtimeMs || st.mtimeMs) };
+      void this.readNewestSave();
+    } catch { /* no log yet */ }
+  }
+
+  /** Ask the game (through Vantage Link's inbox) to accept a mission offer, or buy or sell at the docked station. */
+  async command(verb: 'accept' | 'buy' | 'sell', a: string, b = ''): Promise<string | null> {
+    if (!this.inbox || this.status.live !== 'live') return null;
+    return this.inbox.send(verb, a, b);
+  }
+
   async readNewestSave(): Promise<void> {
     if (!this.status.profileDir) return;
     if (this.reading) { this.rereadQueued = true; return; }
     this.reading = true;
     try {
       const saves = await listSaves(join(this.status.profileDir, 'save'));
-      // The chosen save if there is one (and it still exists), otherwise the newest.
-      const newest = saves.find((s) => s.name === this.choices.save) ?? saves[0];
+      // The chosen save if there is one (and it still exists); otherwise the one the game loaded, unless a save
+      // has been written since (that's the game being played); otherwise the newest.
+      const loaded = this.gameSave && saves[0] && saves[0].modified.getTime() < this.gameSave.at ? saves.find((s) => s.name === this.gameSave!.name) : undefined;
+      const newest = saves.find((s) => s.name === this.choices.save) ?? loaded ?? saves[0];
       if (!newest) return;
       if (this.save && this.status.saveFile === newest.name && this.loadedMtime === newest.modified.getTime() && this.status.save === 'ready') return;
       this.status.save = 'reading';

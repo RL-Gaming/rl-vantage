@@ -60,6 +60,46 @@
            VANTAGE|threat|<owner's code>|<name>|<faction>|<distance m>|<class>|<x>|<z>
            VANTAGE|station|<code>|<name>|<faction>|<sector macro>|<x>|<z>   every station in your sector
            VANTAGE|fleetend|<count of owned objects> -->
+    <!-- v8: wakes the Lua part (ui/vantage_link.lua) every second, also on foot, for missions, offers, the docked
+         station's wares and the deck's commands. -->
+    <cue name="LuaTick" instantiate="true" checkinterval="1s">
+      <conditions>
+        <check_value value="player.galaxy"/>
+      </conditions>
+      <actions>
+        <raise_lua_event name="'vantage.tick'"/>
+      </actions>
+    </cue>
+    <!-- v8: your ship's hold and what you carry, every 3 s.
+           VANTAGE|hold|<free volume>|<total volume>
+           VANTAGE|cargo|<ware id>|<name>|<amount>
+           VANTAGE|inv|<ware id>|<name>|<amount>   (your own inventory: spacesuit items, mods, seminars...)
+           VANTAGE|cargoend|<count> -->
+    <cue name="Cargo" instantiate="true" checkinterval="3s">
+      <conditions>
+        <check_value value="player.entity"/>
+      </conditions>
+      <actions>
+        <set_value name="$n" exact="0"/>
+        <do_if value="player.ship">
+          <set_value name="$ship" exact="player.ship"/>
+          <debug_text filter="error" text="'VANTAGE|hold|' + $ship.cargo.free.all + '|' + $ship.cargo.capacity.all"/>
+          <set_value name="$wares" exact="$ship.cargo.list"/>
+          <do_all exact="$wares.count" counter="$i">
+            <set_value name="$w" exact="$wares.{$i}"/>
+            <debug_text filter="error" text="'VANTAGE|cargo|' + $w.id + '|' + $w.name + '|' + $ship.cargo.{$w}.count"/>
+            <set_value name="$n" operation="add"/>
+          </do_all>
+        </do_if>
+        <set_value name="$inv" exact="player.entity.inventory.list"/>
+        <do_all exact="$inv.count" counter="$i">
+          <set_value name="$w" exact="$inv.{$i}"/>
+          <debug_text filter="error" text="'VANTAGE|inv|' + $w.id + '|' + $w.name + '|' + player.entity.inventory.{$w}.count"/>
+          <set_value name="$n" operation="add"/>
+        </do_all>
+        <debug_text filter="error" text="'VANTAGE|cargoend|' + $n"/>
+      </actions>
+    </cue>
     <cue name="Fleet" instantiate="true" checkinterval="3s">
       <conditions>
         <check_value value="player.galaxy"/>

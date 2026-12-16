@@ -7,8 +7,30 @@
 <script type="importmap">
 { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
 </script>
+<!-- RL-Gaming splash: black with the RL mark and "Gaming" (as on RL-WARS), shown at once, faded out when the deck is ready. -->
+<style>
+  #splash { position: fixed; inset: 0; z-index: 100000; background: #000; display: flex; align-items: center; justify-content: center; transition: opacity .7s ease; --h: clamp(48px, 8vw, 110px); }
+  #splash.out { opacity: 0; pointer-events: none; }
+  #splash .sp { display: flex; align-items: center; gap: calc(var(--h) * .28); animation: spIn .8s ease-out both; }
+  #splash img { height: var(--h); width: auto; display: block; }
+  #splash span { color: #fff; font: 600 calc(var(--h) * 1.15) / 1 'Chakra Petch', 'Bahnschrift', 'Segoe UI', sans-serif; letter-spacing: .01em; transform: translateY(4%); }
+  #splash small { position: absolute; bottom: 7vh; left: 0; right: 0; text-align: center; color: #5d6875; font: 600 13px/1 'Bahnschrift', 'Segoe UI', sans-serif; letter-spacing: .32em; animation: spIn 1.2s .4s ease-out both; }
+  @keyframes spIn { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { #splash .sp, #splash small { animation: none; } #splash { transition: none; } }
+</style>
 </head>
 <body>
+<div id="splash" aria-label="RL-Gaming"><div class="sp"><img src="img/rl-mark.png" alt="RL"><span>Gaming</span></div><small>VANTAGE · X4 DECK</small></div>
+<script>
+  // Hide the splash once the deck has loaded (on screen at least 2.2 s, at most 7 s).
+  (function () {
+    var t0 = Date.now(), done = false;
+    function hide() { if (done) return; done = true; var s = document.getElementById('splash'); if (!s) return;
+      setTimeout(function () { s.classList.add('out'); setTimeout(function () { s.remove(); }, 750); }, Math.max(0, 2200 - (Date.now() - t0))); }
+    window.addEventListener('load', hide);
+    setTimeout(hide, 7000);
+  })();
+</script>
 <header class="bar">
   <div class="brand"><span class="brand-name">VANTAGE</span><span class="brand-sub">// X4 DECK</span></div>
   <nav class="tabs" aria-label="Deck tabs">
@@ -16,6 +38,8 @@
     <button class="tab" type="button" data-tab="FLEET" aria-pressed="false">FLEET</button>
     <button class="tab" type="button" data-tab="EMPIRE" aria-pressed="false">EMPIRE</button>
     <button class="tab" type="button" data-tab="TRADE" aria-pressed="false">TRADE</button>
+    <button class="tab" type="button" data-tab="MISSIONS" aria-pressed="false">MISSIONS</button>
+    <button class="tab" type="button" data-tab="STATION" aria-pressed="false">STATION</button>
     <button class="tab" type="button" data-tab="FACTIONS" aria-pressed="false">FACTIONS</button>
     <button class="tab" type="button" data-tab="KEYS" aria-pressed="false">KEYS</button>
     <button class="tab" type="button" data-tab="MAP" aria-pressed="true">MAP</button>
@@ -76,6 +100,38 @@
     <section class="card grow">
       <h2 class="h">BEST MARGIN PER WARE</h2>
       <ol class="list" id="trade-wares"></ol>
+    </section>
+  </aside>
+</main>
+
+<main class="page missions" id="page-MISSIONS" hidden>
+  <section class="card grow table-card">
+    <div class="h"><span>MISSION OFFERS</span><span class="lbl" id="offers-note"></span></div>
+    <input class="search" id="offer-q" type="search" placeholder="Search offers: faction, type, place…" aria-label="Search offers">
+    <div class="mlist" id="offers"></div>
+  </section>
+  <aside class="side wide">
+    <section class="card grow">
+      <div class="h"><span>YOUR MISSIONS</span><span class="lbl" id="missions-note"></span></div>
+      <div class="mlist" id="missions"></div>
+    </section>
+  </aside>
+</main>
+
+<main class="page station" id="page-STATION" hidden>
+  <section class="card grow table-card">
+    <div class="h"><span id="dock-title">DOCKED AT</span><span class="lbl" id="dock-note"></span></div>
+    <p class="muted" id="dock-msg" hidden></p>
+    <table class="tbl" id="dock-table">
+      <thead><tr><th>Ware</th><th>Station</th><th class="r">Price</th><th class="r">Stock / wants</th><th class="r">In your hold</th><th class="r">Trade</th></tr></thead>
+      <tbody id="dock-rows"></tbody>
+    </table>
+  </section>
+  <aside class="side">
+    <section class="card" id="hold-card"></section>
+    <section class="card grow">
+      <h2 class="h">YOUR INVENTORY</h2>
+      <ol class="list" id="inventory"></ol>
     </section>
   </aside>
 </main>
