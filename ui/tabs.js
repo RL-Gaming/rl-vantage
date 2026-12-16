@@ -228,7 +228,7 @@
         <span class="muted">${saved ? esc(`${saved.label} · ${saved.sector} · ${saved.status} (at last save)`) : ''}</span>${needLive('Speed, shield and hull')}`;
     }
     const where = [saved?.label, s.sector || sectorTitle(s.sectorMacro)].filter(Boolean).join(' · ');
-    const src = live.fromFleet ? '<span class="chip amber" title="Restart X4 to load Vantage Link v7 for every-second updates">EVERY 3 S</span>' : '<span class="chip teal">LIVE</span>';
+    const src = live.fromFleet ? '<span class="chip amber" title="Restart X4 to load Vantage Link v7 for every-second updates">EVERY 3 S</span>' : status?.live === 'demo' ? '<span class="chip blue" title="A recorded session, while X4 isn\'t running">DEMO</span>' : '<span class="chip teal">LIVE</span>';
     const cargo = saved?.cargo?.length
       ? saved.cargo.slice(0, 3).map((c) => `<div class="ck-row" style="justify-content:space-between"><span>${esc(c.name)}</span><span class="num" style="font-size:13px">${fmt(c.amount)}</span></div>`).join('')
       : '<span class="muted">Hold empty at last save.</span>';
@@ -699,7 +699,7 @@
       const tag = c.kind === 'state' ? '<span class="tag">HOLD</span>' : c.kind === 'range' ? '<span class="tag">AXIS</span>' : '';
       return `<tr data-kind="${c.kind}" data-id="${esc(c.id)}" class="${isEdit ? 'editing' : ''}">
         <td><div class="kname">${esc(c.name)} ${tag}${DECK_IDS.has(c.id) ? '<span class="tag teal">DECK</span>' : ''}</div><div class="sub">${esc(c.section)}</div></td>
-        <td class="kcell">${kcell}</td><td class="kcell">${jcell}</td><td class="kcell">${mcell}</td></tr>`;
+        <td><div class="kcell">${kcell}</div></td><td><div class="kcell">${jcell}</div></td><td><div class="kcell">${mcell}</div></td></tr>`;
     }).join('') : '<tr><td colspan="4" class="muted">Nothing matches.</td></tr>');
 
     const bound = all.filter((c) => c.bindings.some((b) => b.source === 'KEYBOARD')).length;
@@ -1027,6 +1027,17 @@
     return { armCapture() { base = null; } };
   })();
 
+  // Demo tour: while the recorded session plays and nobody has touched the deck for a minute, show each tab in turn.
+  // Any touch, click or key stops it until the deck has been left alone again. KEYS is skipped (it's for editing).
+  let touchedAt = Date.now(), tourAt = 0;
+  for (const ev of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(ev, () => { touchedAt = Date.now(); }, { capture: true, passive: true });
+  setInterval(() => {
+    const on = status?.live === 'demo' && localStorage.getItem('vantage.tour') !== '0' && $('settings').hidden;
+    if (!on || Date.now() - touchedAt < 60000 || Date.now() - tourAt < 12000) return;
+    tourAt = Date.now();
+    const order = TAB_NAMES.filter((n) => n !== 'KEYS' && tabShown(n));
+    if (order.length > 1) showTab(order[(order.indexOf(tab) + 1) % order.length]);
+  }, 1000);
   window.addEventListener('vantage-look', applyLook);
   for (const b of document.querySelectorAll('.tab[data-tab]')) b.hidden = !tabShown(b.dataset.tab);
   showTab(tab);

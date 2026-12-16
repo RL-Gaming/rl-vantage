@@ -41,6 +41,7 @@
       "electron/**",
       "src/**",
       "ui/**",
+      "demo/**",
       "package.json",
       "LICENSE",
       "PRIVACY.md",

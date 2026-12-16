@@ -8,12 +8,14 @@ import { existsSync, watch, type FSWatcher } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Catalog } from '../gamedata/catalog.ts';
 import { findGameDir, findProfileDir, isGameDir, isProfileDir, listProfiles, type ProfileInfo } from '../gamedata/locate.ts';
 import { GameMap } from '../gamedata/map.ts';
 import { GameNames } from '../gamedata/names.ts';
 import { fromYawPitchRoll, MeshBuilder, ModelLibrary, packMesh } from '../gamedata/models.ts';
 import { logPath } from '../install/link.ts';
+import { DemoPlayer } from '../live/demo.ts';
 import { LogTail } from '../live/logtail.ts';
 import { SnapshotBuilder, type FleetScan, type LiveSnapshot } from '../live/snapshot.ts';
 import { layoutGalaxy, type GalaxyLayout } from '../map/layout.ts';
@@ -32,7 +34,16 @@ export interface GameChoices {
   profileDir?: string | null;
   /** A save's name (e.g. "save_003"); null or missing = always the newest. */
   save?: string | null;
+  /** Play the recorded demo session while the game sends nothing (default on). */
+  demo?: boolean;
 }
+
+/** The recorded session the demo plays (demo/session.txt in the app). */
+const DEMO_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'demo', 'session.txt');
+/** Start the demo once the game has sent nothing for this long. */
+const DEMO_AFTER_MS = 8000;
+/** Once the game has sent data, start the demo again only after this much silence (it was closed, not paused). */
+const DEMO_AFTER_GAME_MS = 5 * 60_000;
 
 /** Kept next to the desktop app's own settings; the plain deck server uses the same file. */
 const CHOICES_FILE = process.env.VANTAGE_GAME_CHOICES ?? join(process.env.APPDATA ?? join(homedir(), '.config'), 'rl-vantage', 'vantage-game.json');
@@ -47,6 +58,8 @@ export interface GamePayload {
   saves: SaveHeader[];
   /** The chosen save, or null for "always the newest". */
   save: string | null;
+  /** The demo plays while the game sends nothing. */
+  demo: boolean;
 }
 
 export interface DeckStatus {
@@ -86,6 +99,10 @@ export class DeckState extends EventEmitter {
   /** The loaded save's file time, so a quicksave written over the chosen file is read again. */
   private loadedMtime = 0;
   private headers = new Map<string, SaveHeader>();
+  private demo: DemoPlayer | undefined;
+  private demoTimer: NodeJS.Timeout | undefined;
+  /** When the game last sent a line (0 = not since start). */
+  private realAt = 0;
 
   async start(): Promise<void> {
     this.choices = await readFile(CHOICES_FILE, 'utf8').then((t) => JSON.parse(t) as GameChoices).catch(() => ({}));
@@ -133,17 +150,63 @@ export class DeckState extends EventEmitter {
         this.emit('fleet', f);
       });
       this.tail = new LogTail(logPath(profileDir), { fromEnd: true });
-      this.tail.on('line', (l) => builder.add(l));
+      this.tail.on('line', (l) => {
+        this.realAt = Date.now();
+        if (this.demo?.running) this.stopDemo(); // the game is back: real data from now on
+        builder.add(l);
+      });
       this.tail.on('missing', () => this.setLive('missing'));
       this.tail.on('reset', () => this.setLive('waiting'));
       this.tail.start();
       if (this.status.live === 'missing') this.setLive('waiting');
+    }
+    await this.startDemoWatch();
+  }
+
+  /** Every 2 s: start the demo when the game has gone quiet (and the player wants it). */
+  private async startDemoWatch(): Promise<void> {
+    const demo = new DemoPlayer();
+    if (!(await demo.load(DEMO_FILE))) return;
+    const builder = new SnapshotBuilder();
+    builder.on('snapshot', (s: LiveSnapshot) => {
+      if (!demo.running) return;
+      this.live = s;
+      this.setLive('demo');
+      this.emit('live', s);
+    });
+    builder.on('fleet', (f: FleetScan) => {
+      if (!demo.running) return;
+      this.fleet = f;
+      this.emit('fleet', f);
+    });
+    demo.on('line', (l) => builder.add(l));
+    this.demo = demo;
+    const started = Date.now();
+    this.demoTimer = setInterval(() => {
+      // Before the game has sent anything, start soon; once it has, wait longer, so pausing the game or sitting in
+      // a menu doesn't bring the demo back.
+      const quiet = this.realAt ? Date.now() - this.realAt > DEMO_AFTER_GAME_MS : Date.now() - started > DEMO_AFTER_MS;
+      if (this.choices.demo !== false && !demo.running && this.status.live !== 'live' && quiet) demo.start();
+      if (this.choices.demo === false && demo.running) this.stopDemo();
+    }, 2000);
+  }
+
+  private stopDemo(): void {
+    this.demo?.stop();
+    if (this.status.live === 'demo') {
+      this.live = null;
+      this.fleet = null;
+      this.setLive('waiting');
+      this.emit('live', null);
+      this.emit('fleet', null);
     }
   }
 
   stop(): void {
     this.watcher?.close();
     this.tail?.stop();
+    this.demo?.stop();
+    clearInterval(this.demoTimer);
     void this.keys?.stop();
     clearTimeout(this.debounce);
     clearTimeout(this.staleTimer);
@@ -158,7 +221,7 @@ export class DeckState extends EventEmitter {
       if (!this.headers.has(key)) this.headers.set(key, await peekSave(f, this.names));
       return this.headers.get(key)!;
     }));
-    return { gameDir: this.status.gameDir, gameFrom: this.gameFrom, profileDir: dir, profileFrom: this.profileFrom, profiles: await listProfiles(), saves, save: this.choices.save ?? null };
+    return { gameDir: this.status.gameDir, gameFrom: this.gameFrom, profileDir: dir, profileFrom: this.profileFrom, profiles: await listProfiles(), saves, save: this.choices.save ?? null, demo: this.choices.demo !== false };
   }
 
   /**
@@ -171,6 +234,7 @@ export class DeckState extends EventEmitter {
     const next: GameChoices = { ...this.choices };
     if ('gameDir' in patch) next.gameDir = patch.gameDir || null;
     if ('profileDir' in patch) { next.profileDir = patch.profileDir || null; next.save = null; }
+    if ('demo' in patch) next.demo = Boolean(patch.demo);
     if ('save' in patch) {
       if (patch.save && this.status.profileDir && !(await listSaves(join(this.status.profileDir, 'save')).catch(() => [])).some((s) => s.name === patch.save)) return 'nosave';
       next.save = patch.save || null;
@@ -179,6 +243,10 @@ export class DeckState extends EventEmitter {
     await writeFile(CHOICES_FILE, JSON.stringify(next, null, 2));
     const foldersChanged = 'gameDir' in patch || 'profileDir' in patch;
     this.choices = next;
+    if (!foldersChanged && !('save' in patch)) {
+      if (next.demo === false) this.stopDemo();
+      return 'ok';
+    }
     if (foldersChanged) {
       this.stop();
       Object.assign(this, { galaxy: null, save: null, live: null, fleet: null, keys: null, names: undefined, map: undefined, models: undefined });

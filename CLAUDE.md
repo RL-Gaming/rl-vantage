@@ -148,6 +148,12 @@ affiliated with Egosoft.
     `vantage-look` event), size (Electron `setZoomFactor` through `vantageApp.setZoom`; untested in the app), tabs on
     the bar, cockpit panel pages and key banks to show. Not done from the design: right-click a tab into its own window.
   - Unsigned: Windows SmartScreen warns on first install. No app icon yet.
+- **Demo mode** (2026-12-16): `demo/session.txt` is ~6 min of Vantage Link lines recorded in game (shipped via
+  `build.files`). `src/live/demo.ts` plays it at the recorded pace in a loop through its own `SnapshotBuilder`;
+  `DeckState` starts it after 8 s with no game lines (5 min once the game has sent some, so a pause doesn't bring it
+  back), status `live: 'demo'` (badge LIVE · DEMO), and stops it on the first real line. Choice `demo` in
+  `vantage-game.json` (Settings → Game). The page tours the tabs (not KEYS) every 12 s after a minute untouched;
+  localStorage `vantage.tour`. Screenshots for the README are in `docs/screenshots/` (1920×1080, taken from the demo).
 - **Backlog (the user's requests):**
   - Read only, possible over the log link: active missions and objectives, mission offers.
   - Commands into the game, which need a way in: accepting missions, plotting routes, fleet commands. The log link

@@ -502,8 +502,9 @@ function renderBadges() {
   sb.textContent = status.save === 'reading' ? `SAVE · READING ${status.saveFile ?? ''}`.toUpperCase() : status.saveFile ? `SAVE · ${status.saveFile}`.toUpperCase() : 'SAVE · NONE';
   sb.className = 'badge ' + (status.save === 'ready' ? 'on' : status.save === 'reading' ? 'warn' : '');
   const lb = $('live-badge');
-  lb.textContent = { live: 'LIVE', stale: 'LIVE · PAUSED', waiting: 'LIVE · WAITING', missing: 'LIVE · OFF' }[status.live] ?? 'LIVE · OFF';
-  lb.className = 'badge ' + (status.live === 'live' ? 'on' : status.live === 'stale' || status.live === 'waiting' ? 'warn' : '');
+  lb.textContent = { live: 'LIVE', demo: 'LIVE · DEMO', stale: 'LIVE · PAUSED', waiting: 'LIVE · WAITING', missing: 'LIVE · OFF' }[status.live] ?? 'LIVE · OFF';
+  lb.className = 'badge ' + (status.live === 'live' ? 'on' : status.live === 'demo' ? 'demo' : status.live === 'stale' || status.live === 'waiting' ? 'warn' : '');
+  lb.title = status.live === 'demo' ? 'X4 isn\'t sending live data, so Vantage is playing a recorded session. It stops as soon as the game is running.' : '';
   renderSide();
 }
 

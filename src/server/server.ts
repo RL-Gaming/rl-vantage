@@ -89,6 +89,7 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
         if (url.pathname === '/api/game') {
           const patch: Record<string, string | null> = {};
           for (const k of ['gameDir', 'profileDir', 'save']) if (k in b) patch[k] = b[k] == null ? null : String(b[k]).trim();
+          if ('demo' in b) (patch as Record<string, unknown>).demo = Boolean(b.demo);
           return json(res, { result: await state.setGame(patch) });
         }
         if (!state.keys) return json(res, { result: 'noprofile' }, 404);

@@ -16,7 +16,22 @@ to the game.
   holograms built from your own copy of the game.
 - **Fleet, Empire, Trade, Factions**: your ships and stations, the best trade runs from your save, and
   your standings.
-- **Keys**: every X4 binding, searchable, and changeable while the game is closed (backed up first).
+- **Keys**: every X4 binding (keyboard, sticks, pads and mouse), searchable, and changeable while the game is
+  closed (backed up first).
+- **Look and layout**: accent colours named after X4's factions, size, and which tabs, panels and key banks show.
+- **Demo**: while X4 isn't running, the deck plays about six minutes of recorded flying (badge **LIVE · DEMO**)
+  and, left alone, shows each tab in turn. It stops the moment the game sends live data. Turn it off in
+  Settings → Game.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Cockpit](docs/screenshots/cockpit.png) **Cockpit** | ![3D sector map](docs/screenshots/map-3d.png) **Map, 3D sector** |
+| ![Galaxy map](docs/screenshots/map-galaxy.png) **Map, galaxy** | ![Sector map](docs/screenshots/map-sector.png) **Map, sector** |
+| ![Trade](docs/screenshots/trade.png) **Trade** | ![Factions](docs/screenshots/factions.png) **Factions** |
+| ![Fleet](docs/screenshots/fleet.png) **Fleet** | ![Empire](docs/screenshots/empire.png) **Empire** |
+| ![Keys](docs/screenshots/keys.png) **Keys** | ![Look and layout](docs/screenshots/settings-look.png) **Settings: look and layout** |
 
 ## Download
 

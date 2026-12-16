@@ -28,6 +28,7 @@ button { font: inherit; color: inherit; }
 .badge { border: 1px solid var(--border-2); color: var(--muted); font: 600 12px/1 var(--head); letter-spacing: .14em; padding: 9px 11px; border-radius: 4px; white-space: nowrap; }
 .badge.on { border-color: color-mix(in srgb, var(--teal) 47%, transparent); color: var(--teal); }
 .badge.warn { border-color: #F2B33D77; color: var(--amber); }
+.badge.demo { border-color: #6CA8FF77; color: var(--blue); }
 
 .map-page { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; gap: 14px; padding: 14px; }
 .map-wrap { flex: 999 1 560px; min-width: 0; min-height: 420px; position: relative; background: var(--ground-2); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; }

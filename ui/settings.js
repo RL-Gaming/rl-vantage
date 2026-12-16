@@ -172,7 +172,7 @@
     if (r.result === 'ok') { gameNote = msg; gameNoteCls = 'teal'; typing = { gameDir: '', profileDir: '' }; }
     else { gameNote = GAME_SAYS[r.result] ?? `Couldn't change it (${esc(r.result)}).`; gameNoteCls = 'amber'; }
     // Folders restart the deck's reading; give it a moment before listing again.
-    setTimeout(loadGame, 'save' in patch ? 300 : 2500);
+    setTimeout(loadGame, 'save' in patch || 'demo' in patch ? 300 : 2500);
   }
 
   function folderCard(kind, title, help) {
@@ -214,8 +214,16 @@
     return `${gameNote ? `<p class="lbl ${gameNoteCls} game-note">${esc(gameNote)}</p>` : ''}
       ${folderCard('gameDir', 'X4 GAME FOLDER', 'Where X4: Foundations is installed: the folder with X4.exe in it. Vantage reads names, the map and 3D models from it. Steam usually puts it in <i>Steam\\steamapps\\common\\X4 Foundations</i>.')}
       ${folderCard('profileDir', 'X4 PROFILE FOLDER', 'Where X4 keeps your saves and key bindings: <i>Documents\\Egosoft\\X4\\&lt;number&gt;</i>.')}
-      ${profiles}${saves}`;
+      ${profiles}${saves}
+      <section class="set-card">
+        <h3>DEMO WHILE X4 ISN'T RUNNING</h3>
+        <div class="set-row"><span class="set-label">Play a recorded session when the game sends nothing</span>${pair('demo', game.demo !== false)}</div>
+        <div class="set-row"><span class="set-label">Show each tab in turn when nobody has touched the deck for a minute</span>${pair('tour', localStorage.getItem('vantage.tour') !== '0')}</div>
+        <p class="muted">About six minutes of real flying in Teladi space, played in a loop, so the cockpit, radar and map have
+          something to show. The badge at the top says LIVE · DEMO. It stops by itself the moment X4 sends live data.</p>
+      </section>`;
   }
+  const pair = (key, on) => `<div class="onoff" role="group"><button type="button" data-${key}="1" aria-pressed="${on}">ON</button><button type="button" data-${key}="0" aria-pressed="${!on}">OFF</button></div>`;
 
   // ---- report a bug -------------------------------------------------------------------------------
 
@@ -382,6 +390,10 @@
     if (auto) return void setGame({ [auto.dataset.auto]: null }, 'Vantage will find it by itself.');
     const prof = e.target.closest('[data-profile]');
     if (prof && prof.dataset.profile !== game?.profileDir) return void setGame({ profileDir: prof.dataset.profile }, 'Profile changed. Reading its newest save.');
+    const dm = e.target.closest('[data-demo]');
+    if (dm) return void setGame({ demo: dm.dataset.demo === '1' }, dm.dataset.demo === '1' ? 'Demo on: it starts when the game has been quiet for a few seconds.' : 'Demo off.');
+    const tr = e.target.closest('[data-tour]');
+    if (tr) { localStorage.setItem('vantage.tour', tr.dataset.tour); return render(); }
     const sv = e.target.closest('[data-save]');
     if (sv) return void setGame({ save: sv.dataset.save || null }, sv.dataset.save ? `Reading ${sv.dataset.save}. It takes a few seconds for a big save.` : 'Following the newest save.');
     if (e.target.closest('#bug-send')) return void report('send');
