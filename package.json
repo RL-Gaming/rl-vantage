@@ -1,6 +1,6 @@
 {
   "name": "rl-vantage",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "private": true,
   "description": "Vantage: an unofficial second-screen command deck for X4: Foundations",
   "type": "module",
