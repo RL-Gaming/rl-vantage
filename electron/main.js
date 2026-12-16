@@ -11,7 +11,8 @@
 //   move it to a screen or quit. The KEYS tab and Settings turn focus back on while open.
 
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, screen, shell, Tray } from 'electron';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir, release as osRelease } from 'node:os';
 import { deflateSync } from 'node:zlib';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -218,6 +219,62 @@ ipcMain.handle('vantage:set', (_e, key, value) => {
   return pageSettings();
 });
 ipcMain.handle('vantage:displays', () => displays());
+// ---- bug reports: only sent when the player presses SEND -------------------------------------------
+
+const repo = () => [].concat(PKG.build?.publish ?? [])[0] ?? {};
+/** Paths with the Windows user folder replaced by ~, so a report doesn't carry the player's username. */
+const scrub = (text) => String(text).split(homedir()).join('~').split(homedir().replace(/\\/g, '/')).join('~');
+
+/** The report as it will be sent: the player's words plus the app's own details. Shown to them before sending. */
+async function reportText(what, steps) {
+  let status = {};
+  try { status = await (await fetch(`${DECK_URL}api/status`)).json(); } catch { /* deck server down: say so */ }
+  const details = [
+    `Vantage ${app.getVersion()}${app.isPackaged ? '' : ' (from source)'}`,
+    `Windows ${osRelease()}`,
+    `Game folder: ${status.gameDir ? 'found' : 'not found'} · profile: ${status.profileDir ? 'found' : 'not found'}`,
+    `Save: ${status.save ?? 'unknown'}${status.saveError ? ` (${status.saveError})` : ''} · live link: ${status.live ?? 'unknown'}`,
+    `Settings: no-focus ${settings.noFocus ? 'on' : 'off'}, mouse back ${settings.mouseBack ? 'on' : 'off'}, screen ${displays().find((d) => d.current)?.n ?? '?'} of ${screen.getAllDisplays().length}`
+  ];
+  return scrub(`## What went wrong\n\n${what.trim()}\n\n## How to make it happen\n\n${steps.trim() || '(not given)'}\n\n## Vantage details\n\n${details.map((d) => `- ${d}`).join('\n')}\n`);
+}
+
+ipcMain.handle('vantage:reportPreview', (_e, what, steps) => reportText(String(what ?? ''), String(steps ?? '')));
+
+/** Post the report as a GitHub issue with the saved token. 'notoken' / 'denied' mean: offer the browser instead. */
+ipcMain.handle('vantage:reportSend', async (_e, title, what, steps) => {
+  const token = githubToken();
+  if (!token) return { result: 'notoken' };
+  const { owner, repo: name } = repo();
+  try {
+    const r = await fetch(`https://api.github.com/repos/${owner}/${name}/issues`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'content-type': 'application/json', 'user-agent': 'Vantage' },
+      body: JSON.stringify({ title: `[Bug] ${String(title).trim().slice(0, 120)}`, body: await reportText(String(what ?? ''), String(steps ?? '')) })
+    });
+    if (r.status === 201) { const j = await r.json(); return { result: 'ok', number: j.number, url: j.html_url }; }
+    return { result: r.status === 401 || r.status === 403 || r.status === 404 ? 'denied' : 'error', status: r.status };
+  } catch { return { result: 'offline' }; }
+});
+
+/** Open GitHub's "new issue" page with the report filled in; the player submits it in their browser. */
+ipcMain.handle('vantage:reportBrowser', async (_e, title, what, steps) => {
+  const { owner, repo: name } = repo();
+  const body = (await reportText(String(what ?? ''), String(steps ?? ''))).slice(0, 6000);
+  await shell.openExternal(`https://github.com/${owner}/${name}/issues/new?title=${encodeURIComponent(`[Bug] ${String(title).trim().slice(0, 120)}`)}&body=${encodeURIComponent(body)}`);
+  return { result: 'ok' };
+});
+
+/** Keep the report as a file on this PC and show it in Explorer. */
+ipcMain.handle('vantage:reportSave', async (_e, title, what, steps) => {
+  const dir = join(app.getPath('documents'), 'Vantage bug reports');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)} ${String(title).replace(/[^\w -]+/g, '').trim().slice(0, 60) || 'report'}.md`);
+  writeFileSync(file, `# ${String(title).trim()}\n\n${await reportText(String(what ?? ''), String(steps ?? ''))}`);
+  shell.showItemInFolder(file);
+  return { result: 'ok', file: scrub(file) };
+});
+
 ipcMain.handle('vantage:quit', () => { setImmediate(() => app.quit()); });
 ipcMain.handle('vantage:minimize', () => win?.minimize());
 ipcMain.handle('vantage:moveTo', (_e, id) => { moveToDisplay(Number(id)); return displays(); });

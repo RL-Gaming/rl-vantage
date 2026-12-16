@@ -139,7 +139,8 @@ affiliated with Egosoft.
   X4: Foundations and its content belong to Egosoft GmbH".
 - **Local only.** Nothing leaves the user's PC. Servers bind to 127.0.0.1 only. The one exception (the user's choice,
   2026-12-16): the desktop app's update check asks GitHub for the newest release. No telemetry, no user data, and
-  it can be turned off in Settings.
+  it can be turned off in Settings. Also bug reports (Settings → Help), sent only when the player presses SEND:
+  their words plus version and status, with the Windows user folder replaced by ~.
 
 ## Look (from the design)
 

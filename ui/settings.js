@@ -62,7 +62,8 @@
       <section class="set-card">
         <h3>PRIVATE TEST RELEASES</h3><p class="lbl">${s.hasToken ? 'GITHUB TOKEN SAVED' : 'NO GITHUB TOKEN'}</p>
         <p class="muted">While Vantage's GitHub repository is private, GitHub only shows its releases with a token. Make a
-          fine-grained token on GitHub with read-only access to that one repository's contents, and paste it here. It's kept
+          fine-grained token on GitHub for that one repository with Contents: Read-only (add Issues: Read and write to send
+          bug reports from Help), and paste it here. It's kept
           encrypted for your Windows account and is only ever sent to GitHub, with the update check.</p>
         <div class="set-row"><input class="search" id="set-token" type="password" autocomplete="off" spellcheck="false" placeholder="${s.hasToken ? 'Paste a new token to replace it' : 'Paste the token'}" aria-label="GitHub token">
           <button type="button" class="key" id="set-token-save">SAVE</button>${s.hasToken ? '<button type="button" class="key" id="set-token-clear">REMOVE</button>' : ''}</div>
@@ -102,6 +103,46 @@
       </section>`;
   }
 
+  // ---- report a bug -------------------------------------------------------------------------------
+
+  const bug = { title: '', what: '', steps: '', preview: '', busy: false, note: '', noteCls: '', offerBrowser: false };
+  const REPORT_SAYS = {
+    notoken: "No GitHub token saved, so Vantage can't post it. Open it on GitHub instead, or save it to a file.",
+    denied: "Your token isn't allowed to post issues. Give it Issues: Read and write on GitHub, or open the report on GitHub instead.",
+    offline: "Couldn't reach GitHub. Save it to a file and send it later.",
+    error: 'GitHub refused the report. Open it on GitHub instead, or save it to a file.'
+  };
+
+  function renderHelp() {
+    const ready = bug.title.trim() && bug.what.trim();
+    return `<section class="set-card bug-card">
+        <h3>REPORT A BUG</h3>
+        <p class="lbl">NOTHING IS SENT UNTIL YOU PRESS SEND</p>
+        <label class="field"><span class="set-label">In a few words</span>
+          <input class="search" id="bug-title" maxlength="120" placeholder="e.g. Radar doesn't show my ship after a jump" value="${esc(bug.title)}"></label>
+        <label class="field"><span class="set-label">What went wrong</span>
+          <textarea class="search" id="bug-what" rows="4" placeholder="What did you expect, and what happened instead?">${esc(bug.what)}</textarea></label>
+        <label class="field"><span class="set-label">How to make it happen (if you know)</span>
+          <textarea class="search" id="bug-steps" rows="3" placeholder="1. Dock at a station  2. Open FLEET  3. …">${esc(bug.steps)}</textarea></label>
+        <div class="set-row">
+          <button type="button" class="key teal-key" id="bug-send" ${ready && !bug.busy && app ? '' : 'disabled'}>SEND TO GITHUB</button>
+          ${bug.offerBrowser || !app ? `<button type="button" class="key" id="bug-browser" ${ready ? '' : 'disabled'}>OPEN ON GITHUB</button>` : ''}
+          ${app ? `<button type="button" class="key" id="bug-save" ${ready ? '' : 'disabled'}>SAVE TO FILE</button>` : ''}
+        </div>
+        ${bug.note ? `<p class="lbl ${bug.noteCls}">${bug.note}</p>` : ''}
+      </section>
+      <section class="set-card">
+        <h3>WHAT GETS SENT</h3>
+        <p class="muted">Your words, plus Vantage's version, your Windows version, whether Vantage can find the game, your
+          save and the live link, and a few deck settings. No saves, no game files, and your Windows username is taken out of
+          any path. It goes to the RL-Gaming/rl-vantage issues on GitHub, where the team can see it.</p>
+        ${app ? `<button type="button" class="key" id="bug-preview" ${bug.what.trim() ? '' : 'disabled'}>SHOW EXACTLY WHAT'S SENT</button>` : ''}
+        ${bug.preview ? `<pre class="bug-preview">${esc(bug.preview)}</pre>` : ''}
+        <p class="muted">Posting straight from Vantage uses the token from Updates, which then also needs
+          <b>Issues: Read and write</b> on GitHub. Without it, OPEN ON GITHUB fills the report in on GitHub's site for you to submit.</p>
+      </section>`;
+  }
+
   function renderAbout() {
     return `<section class="set-card">
         <h3>VANTAGE${info?.version ? ' ' + esc(info.version) : ''}</h3>
@@ -119,12 +160,17 @@
 
   function render() {
     for (const b of document.querySelectorAll('.set-sec')) b.setAttribute('aria-pressed', String(b.dataset.sec === section));
-    $('set-heading').textContent = { updates: 'UPDATES', window: 'DECK WINDOW', about: 'ABOUT' }[section];
-    for (const k of ['updates', 'window', 'about']) $('set-' + k).hidden = k !== section;
+    $('set-heading').textContent = { updates: 'UPDATES', window: 'DECK WINDOW', help: 'HELP', about: 'ABOUT' }[section];
+    for (const k of ['updates', 'window', 'help', 'about']) $('set-' + k).hidden = k !== section;
     const pane = $('set-' + section);
-    const html = section === 'updates' ? renderUpdates() : section === 'window' ? renderWindow() : renderAbout();
-    // Don't wipe a token being typed.
-    if (pane.__html !== html && !(document.activeElement?.id === 'set-token' && pane.contains(document.activeElement))) { pane.innerHTML = html; pane.__html = html; }
+    const html = section === 'updates' ? renderUpdates() : section === 'window' ? renderWindow() : section === 'help' ? renderHelp() : renderAbout();
+    if (pane.__html === html) return;
+    // Keep the caret where it is while typing: re-render, then put focus and selection back.
+    const a = document.activeElement, keep = a && pane.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
+    if (keep?.id === 'set-token') return; // never re-render under a token being pasted
+    pane.innerHTML = html;
+    pane.__html = html;
+    if (keep) { const el = $(keep.id); el?.focus(); el?.setSelectionRange?.(keep.s, keep.e); }
   }
 
   function open(sec) {
@@ -142,10 +188,43 @@
 
   $('btn-settings').addEventListener('click', () => open());
   $('settings-close').addEventListener('click', close);
+  $('settings').addEventListener('input', (e) => {
+    const k = { 'bug-title': 'title', 'bug-what': 'what', 'bug-steps': 'steps' }[e.target.id];
+    if (!k) return;
+    bug[k] = e.target.value;
+    bug.preview = '';
+    render();
+  });
+
+  async function report(kind) {
+    const args = [bug.title, bug.what, bug.steps];
+    bug.busy = true; bug.note = kind === 'send' ? 'Sending…' : ''; bug.noteCls = ''; render();
+    try {
+      if (!app && kind === 'browser') {
+        const body = `## What went wrong\n\n${bug.what}\n\n## How to make it happen\n\n${bug.steps || '(not given)'}\n`;
+        window.open(`https://github.com/RL-Gaming/rl-vantage/issues/new?title=${encodeURIComponent('[Bug] ' + bug.title)}&body=${encodeURIComponent(body)}`, '_blank', 'noopener');
+        bug.note = 'Opened on GitHub: submit it there.'; bug.noteCls = 'teal';
+        return;
+      }
+      const r = kind === 'send' ? await app.reportSend(...args) : kind === 'browser' ? await app.reportBrowser(...args) : await app.reportSave(...args);
+      if (r.result === 'ok') {
+        bug.note = kind === 'send' ? `Sent: issue #${r.number}. Thank you!` : kind === 'browser' ? 'Opened in your browser: press "Submit new issue" there.' : `Saved: ${esc(r.file)}`;
+        bug.noteCls = 'teal';
+        if (kind === 'send') Object.assign(bug, { title: '', what: '', steps: '', preview: '', offerBrowser: false });
+      } else {
+        bug.note = REPORT_SAYS[r.result] ?? `Not sent (${esc(r.result)}).`; bug.noteCls = 'amber'; bug.offerBrowser = true;
+      }
+    } finally { bug.busy = false; render(); }
+  }
+
   $('settings').addEventListener('click', async (e) => {
     if (e.target.id === 'settings') return close(); // the dimmed area round the dialog
     const sec = e.target.closest('.set-sec');
     if (sec) { section = sec.dataset.sec; return render(); }
+    if (e.target.closest('#bug-send')) return void report('send');
+    if (e.target.closest('#bug-browser')) return void report('browser');
+    if (e.target.closest('#bug-save')) return void report('save');
+    if (e.target.closest('#bug-preview') && app) { bug.preview = await app.reportPreview(bug.what, bug.steps); return render(); }
     const scr = e.target.closest('[data-screen]');
     if (scr && app) { screens = await app.moveTo(Number(scr.dataset.screen)); return render(); }
     const set = e.target.closest('[data-set]');
