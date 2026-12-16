@@ -72,6 +72,46 @@
   }
 
   let screens = null;
+  // ---- Look and layout ----------------------------------------------------------------------------------------------
+  const ALL_TABS = ['COCKPIT', 'FLEET', 'EMPIRE', 'TRADE', 'FACTIONS', 'KEYS', 'MAP'];
+  const ALL_PAGES = ['SHIP', 'RADAR', 'ENEMIES', 'NEAR ME', 'FLEET', 'LOG'];
+  const ALL_BANKS = ['FLIGHT', 'COMBAT', 'PRIMARY WEAPONS', 'SECONDARY WEAPONS', 'SHIP', 'DOCKED', 'MENUS', 'GAME'];
+  function renderLook() {
+    const L = window.vantageLook;
+    const look = L.get();
+    const toggles = (list, hidden, kind) => list.map((n) => `<button type="button" class="look-t" data-look="${kind}" data-name="${n}" aria-pressed="${!hidden.includes(n)}"><i></i>${n}</button>`).join('');
+    return `<section class="set-card">
+        <h3>ACCENT COLOUR</h3>
+        <div class="look-accents">${L.ACCENTS.map(([id, name, c]) => `<button type="button" class="look-t" data-accent="${id}" aria-pressed="${look.accent === id}"><span class="sw" style="background:${c}"></span>${name.toUpperCase()}</button>`).join('')}</div>
+        <p class="muted">Every highlight, and your ships and stations on the maps. Warnings stay amber and red whatever you pick.</p>
+      </section>
+      <section class="set-card">
+        <h3>SIZE</h3>
+        <div class="onoff">${L.SIZES.map((z) => `<button type="button" data-size="${z}" aria-pressed="${look.size === z}">${Math.round(z * 100)}%</button>`).join('')}</div>
+        <p class="muted">${app ? 'Makes the whole deck bigger or smaller: bigger for a small touch screen, smaller to fit more on.'
+          : 'In the desktop app this zooms the whole deck. In a browser, use Ctrl + and Ctrl − instead.'}</p>
+      </section>
+      <section class="set-card">
+        <h3>TABS ON THE BAR</h3>
+        <div class="look-row">${toggles(ALL_TABS, look.hiddenTabs, 'tab')}</div>
+        <p class="muted">Turn off the ones you don't use. At least one stays on; Settings is always on the cog.</p>
+      </section>
+      <section class="set-card">
+        <h3>COCKPIT PANEL PAGES</h3>
+        <div class="look-row">${toggles(ALL_PAGES, look.hiddenPages, 'page')}</div>
+        <p class="muted">The pages the three cockpit panels flip through with ‹ ›. At least one stays on.</p>
+      </section>
+      <section class="set-card">
+        <h3>COCKPIT KEY BANKS</h3>
+        <div class="look-row">${toggles(ALL_BANKS, look.hiddenBanks, 'bank')}</div>
+        <p class="muted">The groups of touch keys under the cockpit panels. Turn off the groups you don't need.</p>
+      </section>
+      <section class="set-card">
+        <h3>START AGAIN</h3>
+        <div><button type="button" class="kbtn" data-look-reset="1">PUT THE LOOK BACK TO HOW IT CAME</button></div>
+      </section>`;
+  }
+
   function renderWindow() {
     if (!app) return NEED_APP;
     const s = info?.settings ?? {};
@@ -238,10 +278,10 @@
 
   function render() {
     for (const b of document.querySelectorAll('.set-sec')) b.setAttribute('aria-pressed', String(b.dataset.sec === section));
-    $('set-heading').textContent = { game: 'GAME', updates: 'UPDATES', window: 'DECK WINDOW', help: 'HELP', about: 'ABOUT' }[section];
-    for (const k of ['game', 'updates', 'window', 'help', 'about']) $('set-' + k).hidden = k !== section;
+    $('set-heading').textContent = { game: 'GAME', updates: 'UPDATES', look: 'LOOK AND LAYOUT', window: 'DECK WINDOW', help: 'HELP', about: 'ABOUT' }[section];
+    for (const k of ['game', 'updates', 'look', 'window', 'help', 'about']) $('set-' + k).hidden = k !== section;
     const pane = $('set-' + section);
-    const html = section === 'game' ? renderGame() : section === 'updates' ? renderUpdates() : section === 'window' ? renderWindow() : section === 'help' ? renderHelp() : renderAbout();
+    const html = section === 'game' ? renderGame() : section === 'updates' ? renderUpdates() : section === 'look' ? renderLook() : section === 'window' ? renderWindow() : section === 'help' ? renderHelp() : renderAbout();
     if (pane.__html === html) return;
     // Keep the caret where it is while typing: re-render, then put focus and selection back.
     const a = document.activeElement, keep = a && pane.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName) ? { id: a.id, s: a.selectionStart, e: a.selectionEnd } : null;
@@ -297,6 +337,25 @@
     } finally { bug.busy = false; render(); }
   }
 
+  // Look and layout: changes apply at once and are kept in this deck.
+  $('settings').addEventListener('click', (e) => {
+    const L = window.vantageLook;
+    const look = L.get();
+    const acc = e.target.closest('[data-accent]');
+    if (acc) { L.set({ accent: acc.dataset.accent }); return render(); }
+    const size = e.target.closest('[data-size]');
+    if (size) { L.set({ size: Number(size.dataset.size) }); return render(); }
+    if (e.target.closest('[data-look-reset]')) { L.reset(); return render(); }
+    const t = e.target.closest('[data-look]');
+    if (!t) return;
+    const key = { tab: 'hiddenTabs', page: 'hiddenPages', bank: 'hiddenBanks' }[t.dataset.look];
+    const all = { tab: ALL_TABS, page: ALL_PAGES, bank: ALL_BANKS }[t.dataset.look];
+    const hidden = new Set(look[key]);
+    if (hidden.has(t.dataset.name)) hidden.delete(t.dataset.name);
+    else if (t.dataset.look === 'bank' || all.filter((n) => !hidden.has(n)).length > 1) hidden.add(t.dataset.name);
+    L.set({ [key]: [...hidden] });
+    render();
+  });
   $('settings').addEventListener('click', async (e) => {
     if (e.target.id === 'settings') return close(); // the dimmed area round the dialog
     const sec = e.target.closest('.set-sec');

@@ -292,7 +292,7 @@ class SectorView3D {
       for (const r of [10, 25, 50]) {
         const pts = [];
         for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; pts.push(new THREE.Vector3(y.x + r * Math.cos(a), y.y, y.z + r * Math.sin(a))); }
-        const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: 0x3ddbc3, transparent: true, opacity: 0.3, dashSize: r / 40, gapSize: r / 40 }));
+        const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: new THREE.Color(window.vantageLook?.colour() ?? '#3DDBC3'), transparent: true, opacity: 0.3, dashSize: r / 40, gapSize: r / 40 }));
         ring.computeLineDistances();
         this.things.add(ring);
         this.labelled.push({ pos: new THREE.Vector3(y.x + r * 0.71, y.y, y.z - r * 0.71), text: `${r} km`, cls: 'ring' });

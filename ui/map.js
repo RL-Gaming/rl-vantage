@@ -11,10 +11,13 @@ const OWNER_COLOURS = {
   scaleplate: '#C7D96B', paranid: '#B48CFF', holyorder: '#D08CFF', holyorderfanatic: '#D08CFF', trinity: '#C2A3FF',
   split: '#FF9A3D', freesplit: '#FFB46B', fallensplit: '#E07B3C', court: '#FFC27A', terran: '#E8EEF4', pioneers: '#C9D6E2',
   boron: '#4FE0F0', xenon: '#FF5A4E', khaak: '#FF4FA3', yaki: '#E05AC8', buccaneers: '#D9A35B', scavenger: '#C08A5A',
-  loanshark: '#B89A6A', player: '#3DDBC3', ownerless: '#56626F'
+  loanshark: '#B89A6A', player: window.vantageLook?.colour() ?? '#3DDBC3', ownerless: '#56626F'
 };
 const ownerColour = (o) => OWNER_COLOURS[o] || '#8D9BAA';
-const RED = '#FF7A6B', TEAL = '#3DDBC3', AMBER = '#F2B33D', MUTED = '#8D9BAA', BLUE = '#6CA8FF', GREY = '#B4BFCB';
+// The accent colour (Settings → Look and layout): your things on the maps and highlights in the panels.
+let TEAL = window.vantageLook?.colour() ?? '#3DDBC3';
+window.addEventListener('vantage-look', () => { TEAL = OWNER_COLOURS.player = window.vantageLook.colour(); render(); });
+const RED = '#FF7A6B', AMBER = '#F2B33D', MUTED = '#8D9BAA', BLUE = '#6CA8FF', GREY = '#B4BFCB';
 
 /** Your standing with a faction (-30..+30), from the save. Factions the save doesn't list sit at 0. */
 function standing(faction) {

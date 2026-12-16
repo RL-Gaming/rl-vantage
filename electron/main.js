@@ -292,6 +292,11 @@ ipcMain.handle('vantage:reportSave', async (_e, title, what, steps) => {
 
 ipcMain.handle('vantage:quit', () => { setImmediate(() => app.quit()); });
 ipcMain.handle('vantage:minimize', () => win?.minimize());
+// Settings → Look and layout → size: zoom the whole page, so the maps and touch areas scale with it.
+ipcMain.handle('vantage:zoom', (_e, factor) => {
+  const f = Number(factor);
+  if (win && Number.isFinite(f) && f >= 0.5 && f <= 2) win.webContents.setZoomFactor(f);
+});
 ipcMain.handle('vantage:moveTo', (_e, id) => { moveToDisplay(Number(id)); return displays(); });
 ipcMain.handle('vantage:check', () => { checkForUpdates(); return update; });
 // Install now: close, run the installer quietly, and start again (the window and tab come back as they were).

@@ -31,7 +31,17 @@
 
   // ---- switching -----------------------------------------------------------
 
+  // Tabs, cockpit pages and key banks the player turned off in Settings → Look and layout.
+  const lookOf = () => window.vantageLook?.get() ?? { hiddenTabs: [], hiddenPages: [], hiddenBanks: [] };
+  const tabShown = (n) => !lookOf().hiddenTabs.includes(n);
+  function applyLook() {
+    for (const b of document.querySelectorAll('.tab[data-tab]')) b.hidden = !tabShown(b.dataset.tab);
+    if (!tabShown(tab)) return showTab(TAB_NAMES.find(tabShown) ?? 'MAP');
+    renderTab();
+  }
+
   function showTab(name) {
+    if (!tabShown(name)) name = TAB_NAMES.find(tabShown) ?? 'MAP';
     tab = name;
     localStorage.setItem('vantage.tab', name);
     // In the desktop app: let the window take focus on KEYS, where you type; elsewhere leave X4 in front.
@@ -194,6 +204,15 @@
     try { const v = JSON.parse(localStorage.getItem('vantage.mfd') ?? ''); if (Array.isArray(v) && v.length === 3) return v.map((n) => ((Number(n) % PAGES.length) + PAGES.length) % PAGES.length); } catch { /* default */ }
     return [0, 1, 2];
   })();
+  const pageShown = (p) => !lookOf().hiddenPages.includes(p);
+  /** n, or the next page from n in direction dir that's turned on. */
+  function shownPage(n, dir) {
+    for (let k = 0; k < PAGES.length; k++) {
+      const m = (((n + dir * k) % PAGES.length) + PAGES.length) % PAGES.length;
+      if (pageShown(PAGES[m])) return m;
+    }
+    return n;
+  }
 
   function bar(label, value, colour) {
     const w = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
@@ -295,9 +314,10 @@
     }
     for (const panel of host.children) {
       const i = Number(panel.dataset.panel);
+      mfdPages[i] = shownPage(mfdPages[i], 1);
       const page = PAGES[mfdPages[i]];
       panel.querySelector('.mfd-name').textContent = page;
-      setHTML(panel.querySelector('.mfd-dots'), PAGES.map((_, n) => `<i class="${n === mfdPages[i] ? 'on' : ''}"></i>`).join(''));
+      setHTML(panel.querySelector('.mfd-dots'), PAGES.map((p, n) => (pageShown(p) ? `<i class="${n === mfdPages[i] ? 'on' : ''}"></i>` : '')).join(''));
       const body = panel.querySelector('.mfd-body');
       const html = page === 'SHIP' ? pageShip() : page === 'RADAR' ? pageRadar(body) : page === 'ENEMIES' ? pageEnemies()
         : page === 'NEAR ME' ? pageNear() : page === 'FLEET' ? pageFleet() : pageLog();
@@ -309,7 +329,7 @@
   function renderBanks() {
     if (!keys) void loadKeys();
     const host = $('banks');
-    setHTML(host, BANKS.map(([title, list]) => `<section class="bank"><div class="bank-title">${title}</div><div class="bank-keys">${list.map(([label, kind, id, how]) => {
+    setHTML(host, BANKS.filter(([title]) => !lookOf().hiddenBanks.includes(title)).map(([title, list]) => `<section class="bank"><div class="bank-title">${title}</div><div class="bank-keys">${list.map(([label, kind, id, how]) => {
       const c = controlOf(kind, id);
       const k = keyOf(c);
       const tip = `${c?.name ?? id}${k ? ' · ' + k : ' · no key'}${how === 'hold' ? ' · hold' : how === 'confirm' ? ' · hold for a second' : ''}`;
@@ -742,7 +762,8 @@
     const nav = e.target.closest('.mfd-nav');
     if (nav) {
       const i = Number(nav.closest('.mfd').dataset.panel);
-      mfdPages[i] = (mfdPages[i] + Number(nav.dataset.dir) + PAGES.length) % PAGES.length;
+      const dir = Number(nav.dataset.dir);
+      mfdPages[i] = shownPage((mfdPages[i] + dir + PAGES.length) % PAGES.length, dir);
       localStorage.setItem('vantage.mfd', JSON.stringify(mfdPages));
       return renderTab();
     }
@@ -1006,6 +1027,8 @@
     return { armCapture() { base = null; } };
   })();
 
+  window.addEventListener('vantage-look', applyLook);
+  for (const b of document.querySelectorAll('.tab[data-tab]')) b.hidden = !tabShown(b.dataset.tab);
   showTab(tab);
   setInterval(() => { watch(); renderTab(); }, 1000);
 })();
