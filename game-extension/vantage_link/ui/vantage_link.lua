@@ -1,4 +1,4 @@
--- Vantage Link, Lua part (v10): missions, mission offers and the wares of the station you're docked at, written to
+-- Vantage Link, Lua part (v11): missions, mission offers and the wares of the station you're docked at, written to
 -- X4's log as VANTAGE| lines for the Vantage deck; and the deck's commands (accept a mission, buy, sell), read from
 -- extensions/vantage_link/inbox.lua (or inbox.txt). Written from scratch for RL-Gaming's Vantage. Nothing here leaves your PC.
 -- The Mission Director part (md/vantage_link.xml) raises "vantage.tick" every second.
@@ -15,6 +15,8 @@ for _, decl in ipairs({
 	"UniverseID GetContextByClass(UniverseID componentid, const char* classname, bool includeself);",
 	"uint32_t GetNumCurrentMissionOffers(bool showninbbs);",
 	"uint32_t GetCurrentMissionOffers(uint64_t* result, uint32_t resultlen, bool showninbbs);",
+	"bool SetActiveMission(uint64_t missionid);",
+	"uint64_t GetActiveMissionID(void);",
 	"typedef struct FILE FILE;",
 	"FILE* fopen(const char* name, const char* mode);",
 	"size_t fread(void* buf, size_t size, size_t count, FILE* f);",
@@ -125,15 +127,41 @@ end
 
 -- ---- what the deck sees --------------------------------------------------------------------------
 
+-- v11: the briefing's objective steps ("1. text~~2. text"), the difficulty's name and where the mission points.
+local function stepsText(list)
+	local parts = {}
+	for _, o in ipairs(type(list) == "table" and list or {}) do
+		if o.text and o.text ~= "" then parts[#parts + 1] = (o.step and (tostring(o.step) .. ". ") or "") .. tostring(o.text):gsub("~~", "~") end
+	end
+	return table.concat(parts, "~~")
+end
+local function levelText(difficulty)
+	local ok, text = pcall(function() return ConvertMissionLevelString(difficulty) end)
+	return ok and text or ""
+end
+local function placeText(component)
+	if not component or component == 0 then return "" end
+	local ok, sector, container = pcall(GetComponentData, component, "sector", "containername")
+	if not ok then return "" end
+	return (container or "") .. ((sector and sector ~= "" and sector ~= container) and (" · " .. sector) or "")
+end
+
+local function isActive(id)
+	local ok, same = pcall(function() return ConvertIDTo64Bit(id) == C.GetActiveMissionID() end)
+	return ok and same
+end
+
 local function sendMissions()
 	local active = GetActiveMission and GetActiveMission() or nil
 	local n = GetNumMissions()
 	local count = 0
 	for i = 1, n do
-		local id, name, description, difficulty, threadtype, maintype, subtype, subtypename, faction, reward, rewardtext, _, _, _, _, _, missiontime, _, abortable = GetMissionDetails(i)
+		local id, name, description, difficulty, threadtype, maintype, subtype, subtypename, faction, reward, rewardtext, steps, activestep, _, _, _, missiontime, _, abortable, _, associated = GetMissionDetails(i)
 		if maintype ~= "tutorial" then
 			local objective, timeout, progressname, cur, max = GetMissionObjective(i)
-			out("mission", tostring(id), name, (i == active) and 1 or 0, faction, reward, rewardtext, maintype, subtypename, difficulty, missiontime or -1, objective, cur or 0, max or 0, description)
+			local on = (i == active) or isActive(id)
+			out("mission", tostring(id), name, on and 1 or 0, faction, reward, rewardtext, maintype, subtypename, difficulty, missiontime or -1, objective, cur or 0, max or 0, description,
+				stepsText(steps), activestep or 0, levelText(difficulty), placeText(associated))
 			count = count + 1
 		end
 	end
@@ -146,14 +174,14 @@ local function sendMissions()
 	end
 	for _, oid in ipairs(offers) do
 		local sid = tostring(oid)
-		local name, description, difficulty, threadtype, maintype, subtype, subtypename, faction, reward, rewardtext, _, _, _, oppfaction, licence, missiontime, offerduration, _, _, _, _, actor = GetMissionOfferDetails(ConvertStringToLuaID(sid))
+		local name, description, difficulty, threadtype, maintype, subtype, subtypename, faction, reward, rewardtext, steps, _, _, oppfaction, licence, missiontime, offerduration, _, _, _, _, actor = GetMissionOfferDetails(ConvertStringToLuaID(sid))
 		if name and maintype ~= "tutorial" then
 			local where = ""
 			if actor then
 				local ok, sector, container = pcall(GetComponentData, actor, "sector", "containername")
 				if ok then where = (container or "") .. ((sector and sector ~= "") and (" · " .. sector) or "") end
 			end
-			out("offer", sid, name, faction, reward, rewardtext, maintype, subtypename, difficulty, offerduration or -1, where, description)
+			out("offer", sid, name, faction, reward, rewardtext, maintype, subtypename, difficulty, offerduration or -1, where, description, stepsText(steps), levelText(difficulty), missiontime or -1)
 		end
 	end
 	out("missionsend", count, #offers)
@@ -187,6 +215,20 @@ local function accept(offerid)
 	return "ok"
 end
 
+-- v11: make one of your missions the active (tracked) one, as the map's "Set active" does; "none" clears it.
+local function track(missionid)
+	if missionid == "none" then C.SetActiveMission(0) return "ok" end
+	for i = 1, GetNumMissions() do
+		local id = GetMissionDetails(i)
+		if tostring(id) == missionid then
+			C.SetActiveMission(ConvertIDTo64Bit(id))
+			pcall(PlaySound, "ui_mission_set_active")
+			return "ok"
+		end
+	end
+	return "gone"
+end
+
 local function trade(offerid, amount)
 	local ship = playerShip()
 	if ship == 0 then return "noship" end
@@ -207,6 +249,7 @@ local function runCommands()
 			done[seq] = true
 			local ok, result = pcall(function()
 				if verb == "accept" then return accept(a) end
+				if verb == "track" then return track(a) end
 				if verb == "buy" or verb == "sell" then return trade(a, b) end
 				return "unknown"
 			end)

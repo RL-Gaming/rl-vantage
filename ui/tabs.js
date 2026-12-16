@@ -652,6 +652,7 @@
   // ---- MISSIONS and STATION (Vantage Link v8) -------------------------------------------------------
 
   let missions = null, docked = null, hold = null;
+  const openCards = new Set(); // mission and offer cards opened with a tap
   // Shared with map.js (credits in the header, cockpit cargo): the live hold while it's under 15 s old.
   window.vantageHold = () => (hold && Date.now() - hold.at < 15000 ? hold : null);
   /** Commands sent and waiting for the game: seq -> { verb, id, label }; and the last answers by offer id. */
@@ -687,25 +688,35 @@
     const q = $('offer-q').value.trim().toLowerCase();
     const offers = missions.offers.filter((o) => !q || [o.name, o.faction, facName(o.faction), o.subtype, o.type, o.where, o.description].join(' ').toLowerCase().includes(q))
       .sort((a, b) => b.reward - a.reward);
+    // Cards open with a tap: the full briefing, its steps, reward, difficulty, time, where it points.
+    const caret = (id) => `<span class="mcaret">${openCards.has(id) ? '▾' : '▸'}</span>`;
+    const facts = (pairs) => `<dl class="mfacts">${pairs.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+    const stepList = (steps, at) => steps.length ? `<ol class="msteps">${steps.map((t, i) => `<li class="${at && i + 1 < at ? 'done' : at === i + 1 ? 'now' : ''}">${esc(t.replace(/^\d+\.\s*/, ''))}</li>`).join('')}</ol>` : '';
     setHTML($('offers'), cmdsBanner() + offers.map((o) => {
-      const ans = answers.get(o.id);
-      return `<article class="mcard">
-        <div class="mtop"><b>${esc(o.name)}</b><span class="n teal">${o.reward ? fmt(o.reward) + ' Cr' : esc(o.rewardText)}</span></div>
-        <div class="sub">${esc(facName(o.faction))} · ${esc(o.subtype || o.type)}${o.difficulty ? ' · ' + esc(o.difficulty) : ''}${o.where ? ' · ' + esc(o.where) : ''}${o.duration > 0 ? ' · ' + timeStr(o.duration) : ''}</div>
-        ${o.rewardText && o.reward ? `<div class="sub">${esc(o.rewardText)}</div>` : ''}
+      const ans = answers.get(o.id), open = openCards.has(o.id);
+      return `<article class="mcard${open ? ' open' : ''}" data-card="${esc(o.id)}">
+        <div class="mtop"><b>${caret(o.id)}${esc(o.name)}</b><span class="n teal">${o.reward ? fmt(o.reward) + ' Cr' : esc(o.rewardText)}</span></div>
+        <div class="sub">${esc(facName(o.faction))} · ${esc(o.subtype || o.type)}${o.level ? ' · ' + esc(o.level) : ''}${o.where ? ' · ' + esc(o.where) : ''}${o.duration > 0 ? ' · offer ends in ' + timeStr(o.duration) : ''}</div>
         <p class="mdesc">${esc(o.description)}</p>
+        ${open ? facts([['Reward', esc([o.reward ? fmt(o.reward) + ' Cr' : '', o.rewardText].filter(Boolean).join(' · '))], ['Difficulty', esc(o.level)], ['Time allowed', o.timeAllowed > 0 ? timeStr(o.timeAllowed) : ''], ['Where', esc(o.where)], ['Offered by', esc(facName(o.faction))]]) + stepList(o.steps ?? [], 0) : ''}
         <div class="mact">${ans ? `<span class="chip ${ans.cls}">${esc(ans.text)}</span>` : ''}
           <button type="button" class="key" data-accept="${esc(o.id)}" data-label="${esc(o.name)}" ${isLive() ? '' : 'disabled'}>ACCEPT</button></div>
       </article>`;
     }).join('') || `<p class="muted">${q ? 'No offers match.' : 'No mission offers known right now. Offers show up as you fly near stations and ships that have them.'}</p>`);
     const ms = [...missions.missions].sort((a, b) => b.active - a.active);
     $('missions-note').textContent = `${ms.length} ACCEPTED`;
-    setHTML($('missions'), ms.map((m) => `<article class="mcard${m.active ? ' on' : ''}">
-        <div class="mtop"><b>${esc(m.name)}</b>${m.active ? '<span class="chip teal">ACTIVE</span>' : ''}</div>
+    setHTML($('missions'), ms.map((m) => {
+      const ans = answers.get(m.id), open = openCards.has(m.id);
+      return `<article class="mcard${m.active ? ' on' : ''}${open ? ' open' : ''}" data-card="${esc(m.id)}">
+        <div class="mtop"><b>${caret(m.id)}${esc(m.name)}</b>${m.active ? '<span class="chip teal">ACTIVE</span>' : ''}</div>
         <div class="sub">${esc(facName(m.faction))} · ${esc(m.subtype || m.type)}${m.reward ? ' · ' + fmt(m.reward) + ' Cr' : ''}${m.timeLeft > 0 ? ' · <span class="amber">' + timeStr(m.timeLeft) + ' left</span>' : ''}</div>
         ${m.objective ? `<p class="mobj">▸ ${esc(m.objective)}${m.progressMax > 0 ? ` <span class="n">${m.progress}/${m.progressMax}</span>` : ''}</p>` : ''}
         ${m.progressMax > 0 ? `<div class="mbar"><i style="width:${Math.min(100, m.progress / m.progressMax * 100)}%"></i></div>` : ''}
-      </article>`).join('') || '<p class="muted">No accepted missions.</p>');
+        ${open ? `<p class="mdesc full">${esc(m.description)}</p>` + facts([['Reward', esc([m.reward ? fmt(m.reward) + ' Cr' : '', m.rewardText].filter(Boolean).join(' · '))], ['Difficulty', esc(m.level)], ['Time left', m.timeLeft > 0 ? timeStr(m.timeLeft) : ''], ['Where', esc(m.where)], ['For', esc(facName(m.faction))]]) + stepList(m.steps ?? [], m.step) : ''}
+        <div class="mact">${ans ? `<span class="chip ${ans.cls}">${esc(ans.text)}</span>` : ''}
+          ${m.active ? '' : `<button type="button" class="key" data-track="${esc(m.id)}" data-label="${esc(m.name)}" ${isLive() ? '' : 'disabled'}>TRACK</button>`}</div>
+      </article>`;
+    }).join('') || '<p class="muted">No accepted missions.</p>');
   }
 
   function renderStation() {
@@ -759,13 +770,19 @@
     else if (kind === 'cmds') cmds = data;
     else if (kind === 'done') {
       const s = sent.get(data.seq);
-      if (s) { sent.delete(data.seq); answers.set(s.id, { text: SAYS[data.result] ?? data.result.toUpperCase(), cls: data.result === 'ok' ? 'teal' : 'red' }); }
+      if (s) { sent.delete(data.seq); answers.set(s.id, { text: (data.verb === 'track' ? { ok: 'TRACKING', gone: 'MISSION GONE' }[data.result] : null) ?? SAYS[data.result] ?? data.result.toUpperCase(), cls: data.result === 'ok' ? 'teal' : 'red' }); }
     }
     if (tab === 'MISSIONS' || tab === 'STATION') renderTab();
   });
   $('offer-q').addEventListener('input', renderTab);
   $('page-MISSIONS').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-track]');
+    if (t) { if (!t.disabled) void command('track', t.dataset.track, 0, t.dataset.label); return; }
     const b = e.target.closest('[data-accept]');
+    if (!b) {
+      const card = e.target.closest('[data-card]');
+      if (card) { const id = card.dataset.card; openCards.has(id) ? openCards.delete(id) : openCards.add(id); renderTab(); }
+    }
     if (b && !b.disabled) void command('accept', b.dataset.accept, 0, b.dataset.label);
   });
   $('page-STATION').addEventListener('click', (e) => {

@@ -10,10 +10,14 @@ import type { LinkLine } from './logtail.ts';
 export interface Mission {
   id: string; name: string; active: boolean; faction: string; reward: number; rewardText: string; type: string;
   subtype: string; difficulty: string; timeLeft: number; objective: string; progress: number; progressMax: number; description: string;
+  /** v11: the briefing's objective steps, which step you're on (1-based; 0 = not known), difficulty's name, where it points. */
+  steps: string[]; step: number; level: string; where: string;
 }
 export interface MissionOffer {
   id: string; name: string; faction: string; reward: number; rewardText: string; type: string; subtype: string;
   difficulty: string; duration: number; where: string; description: string;
+  /** v11: objective steps, difficulty's name, time allowed once accepted (s, -1 = none). */
+  steps: string[]; level: string; timeAllowed: number;
 }
 export interface MissionList { missions: Mission[]; offers: MissionOffer[]; at: number }
 
@@ -29,6 +33,7 @@ export interface CommandLink { ok: boolean; way: string; at: number }
 
 export interface CommandResult { seq: string; verb: string; result: string; at: number }
 
+const splitSteps = (s: string | undefined) => (s ? s.split('~~').map((x) => x.trim()).filter(Boolean) : []);
 const num = (s: string | undefined) => { const n = Number(s); return Number.isFinite(n) ? n : 0; };
 
 /** Emits 'missions' (MissionList), 'docked' (Docked), 'hold' (Hold), 'done' (CommandResult) and 'lua' (string[]). */
@@ -44,11 +49,13 @@ export class GameInfoBuilder extends EventEmitter {
     switch (l.kind) {
       case 'mission':
         this.missions.push({ id: f[0], name: f[1], active: f[2] === '1', faction: f[3], reward: num(f[4]), rewardText: f[5] ?? '', type: f[6] ?? '',
-          subtype: f[7] ?? '', difficulty: f[8] ?? '', timeLeft: num(f[9]), objective: f[10] ?? '', progress: num(f[11]), progressMax: num(f[12]), description: f[13] ?? '' });
+          subtype: f[7] ?? '', difficulty: f[8] ?? '', timeLeft: num(f[9]), objective: f[10] ?? '', progress: num(f[11]), progressMax: num(f[12]), description: f[13] ?? '',
+          steps: splitSteps(f[14]), step: num(f[15]), level: f[16] ?? '', where: f[17] ?? '' });
         break;
       case 'offer':
         this.offers.push({ id: f[0], name: f[1], faction: f[2], reward: num(f[3]), rewardText: f[4] ?? '', type: f[5] ?? '', subtype: f[6] ?? '',
-          difficulty: f[7] ?? '', duration: num(f[8]), where: f[9] ?? '', description: f[10] ?? '' });
+          difficulty: f[7] ?? '', duration: num(f[8]), where: f[9] ?? '', description: f[10] ?? '',
+          steps: splitSteps(f[11]), level: f[12] ?? '', timeAllowed: f[13] === undefined ? -1 : num(f[13]) });
         break;
       case 'missionsend':
         this.emit('missions', { missions: this.missions, offers: this.offers, at: l.at } satisfies MissionList);
@@ -108,7 +115,7 @@ export class Inbox {
   readonly path: string;
   constructor(path: string) { this.path = path; }
 
-  async send(verb: 'accept' | 'buy' | 'sell', a: string, b = ''): Promise<string> {
+  async send(verb: 'accept' | 'buy' | 'sell' | 'track', a: string, b = ''): Promise<string> {
     const seq = String(Math.max(Date.now(), this.last + 1));
     this.last = Number(seq);
     this.pending.push({ seq, line: [seq, verb, a, b].join('|'), at: Date.now() });

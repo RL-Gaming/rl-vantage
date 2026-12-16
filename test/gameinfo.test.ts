@@ -73,3 +73,17 @@ test('gameinfo: credits ride with the hold; cmds says whether commands get in (v
   const seq = await inbox.send('accept', '1324438ULL');
   assert.equal(await readFile(join(path, '..', 'inbox.lua'), 'utf8'), `return [==[\n${seq}|accept|1324438ULL|\n]==]\n`);
 });
+
+test('gameinfo: v11 mission steps, difficulty and place; offers too', () => {
+  const b = new GameInfoBuilder();
+  let got: MissionList | null = null;
+  b.on('missions', (m) => { got = m; });
+  for (const l of [
+    'VANTAGE|mission|ID: 1331223|Going Clean|0|hatikvah|25000||plot|Plot|3|-1|Talk to: Reen Omara|0|0|Long story|1. Fly to Hatikvah~~2. Talk to: Reen Omara|2|Medium|HAT Wharf · Hatikvah\'s Choice I',
+    'VANTAGE|offer|650320ULL|Defensive Measures|hatikvah|0|Station value + 50%|generic|Build|5|0||Build it|1. Build a station~~2. Hand it over|Very hard|3600',
+    'VANTAGE|missionsend|1|1'
+  ]) b.add(parseLine('[=ERROR=] 1.0 ' + l)!);
+  const m = got!.missions[0], o = got!.offers[0];
+  assert.deepEqual([m.steps, m.step, m.level, m.where], [['1. Fly to Hatikvah', '2. Talk to: Reen Omara'], 2, 'Medium', "HAT Wharf · Hatikvah's Choice I"]);
+  assert.deepEqual([o.steps.length, o.level, o.timeAllowed], [2, 'Very hard', 3600]);
+});

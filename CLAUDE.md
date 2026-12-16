@@ -192,6 +192,12 @@ affiliated with Egosoft.
   loadfile works with Protected UI Mode on. v10 also writes `VANTAGE|money|<credits>` (header credits live) and the
   cockpit SHIP panel shows the live hold. 3D map: things glide between updates (`glide()` in ui/map3d.js; matched
   by kind, model and name, nearest within 10 km; each glides over its own update gap, 0.4–3.5 s).
+- **v11 missions** (2026-12-16): seen in game with Protected UI Mode handled: ACCEPT and BUY work. v11 adds the `track`
+  command (`C.SetActiveMission(ConvertIDTo64Bit(id))`, as the map's "Set active"; ids look like `ID: 1331223`; id
+  `none` clears), and sends each mission's briefing steps (`GetMissionDetails` returns 12/13: objectives with
+  .step/.text, current step), difficulty's name (`ConvertMissionLevelString`) and place (return 21, associated
+  component); offers send steps, difficulty name and time allowed. Mission cards open with a tap; TRACK on your
+  missions. Unchecked in game: track, steps, place.
 - **Dropdowns without focus**: a non-focusable window can't open native `<select>` popups, so outside KEYS and
   Settings tapping one opens the deck's own `.pick-menu` list (ui/tabs.js). STATION shows one row per ware, like
   the game's trade screen (ship, sell offer, stock, BUY, buy offer, wants, SELL).

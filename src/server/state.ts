@@ -320,7 +320,7 @@ export class DeckState extends EventEmitter {
   }
 
   /** Ask the game (through Vantage Link's inbox) to accept a mission offer, or buy or sell at the docked station. */
-  async command(verb: 'accept' | 'buy' | 'sell', a: string, b = ''): Promise<string | null> {
+  async command(verb: 'accept' | 'buy' | 'sell' | 'track', a: string, b = ''): Promise<string | null> {
     if (this.cmds && !this.cmds.ok && Date.now() - this.cmds.at < 15_000) return 'blocked';
     if (!this.inbox || this.status.live !== 'live') return null;
     return this.inbox.send(verb, a, b);

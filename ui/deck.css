@@ -372,3 +372,15 @@ textarea.search { padding: 10px 12px; min-height: 64px; }
 /* Notice when X4 won't let the deck's commands in (Protected UI Mode). */
 .warnbox { border: 1px solid var(--amber); background: color-mix(in srgb, var(--amber) 10%, transparent); color: #D7E0EA; padding: 12px 16px; margin: 0 0 12px; line-height: 1.5; font-size: 14px; }
 .warnbox b { color: var(--amber); font-weight: 600; }
+
+/* Mission cards open with a tap (v11). */
+.mcard[data-card] { cursor: pointer; }
+.mcard.open { border-color: color-mix(in srgb, var(--teal) 35%, var(--border)); }
+.mcaret { display: inline-block; width: 1.1em; color: var(--teal); }
+.mcard.open .mdesc, .mdesc.full { max-height: none; }
+.mfacts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 6px 0 0; font-size: 13px; }
+.mfacts dt { color: var(--muted); font: 600 11px/1.6 var(--head, 'Bahnschrift'), sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+.mfacts dd { margin: 0; color: var(--text); }
+.msteps { margin: 6px 0 0; padding-left: 22px; font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+.msteps li.done { text-decoration: line-through; opacity: .6; }
+.msteps li.now { color: var(--teal); font-weight: 600; }

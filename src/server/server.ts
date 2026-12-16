@@ -93,12 +93,13 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
           if ('demo' in b) (patch as Record<string, unknown>).demo = Boolean(b.demo);
           return json(res, { result: await state.setGame(patch) });
         }
-        // Commands into the game (Vantage Link v8): accept a mission offer; buy or sell at the station you're docked at.
+        // Commands into the game (Vantage Link v8): accept a mission offer; buy or sell at the station you're docked at;
+        // (v11) track one of your missions (make it the active one; id "none" clears it).
         if (url.pathname === '/api/command') {
           const verb = String(b.verb ?? ''), a = String(b.id ?? ''), amount = Math.floor(Number(b.amount ?? 0));
-          if (!['accept', 'buy', 'sell'].includes(verb) || !/^[0-9A-Za-z: ]{1,40}$/.test(a)) return json(res, { result: 'bad' }, 400);
-          if (verb !== 'accept' && !(amount > 0 && amount < 1e7)) return json(res, { result: 'bad' }, 400);
-          const seq = await state.command(verb as 'accept', a, verb === 'accept' ? '' : String(amount));
+          if (!['accept', 'buy', 'sell', 'track'].includes(verb) || !/^[0-9A-Za-z: ]{1,40}$/.test(a)) return json(res, { result: 'bad' }, 400);
+          if ((verb === 'buy' || verb === 'sell') && !(amount > 0 && amount < 1e7)) return json(res, { result: 'bad' }, 400);
+          const seq = await state.command(verb as 'accept', a, verb === 'buy' || verb === 'sell' ? String(amount) : '');
           return json(res, seq === 'blocked' ? { result: 'blocked' } : seq ? { result: 'sent', seq } : { result: 'notlive' });
         }
         if (!state.keys) return json(res, { result: 'noprofile' }, 404);
