@@ -99,6 +99,16 @@ affiliated with Egosoft.
   - POSTs (`/api/press`, `/api/keys/edit`, `/api/keys/restore`) need the deck's own Origin and a JSON body.
   - Cockpit: three panels you flip with ‹ › (SHIP, RADAR, ENEMIES, NEAR ME, FLEET, LOG; remembered), and banks of
     touch keys; hold keys (boost, loot magnet) stay down while touched; QUICKLOAD needs a one-second hold.
+- **Sticks and pads in KEYS** (2026-12-16): the YOUR CONTROLLERS card lists devices from the Gamepad API (each shows
+  after its first button press) with live axes, hat and buttons. Tap + or a stick binding, then press a button, push a
+  hat or move an axis. X4's format (from the game's own `libraries/inputmap_defaults_*.xml`): sticks are slots 1-8,
+  `INPUT_SOURCE_JOYBUTTONS[_N]` / `JOYAXES[_N]`; buttons 1-11 are `INPUT_XBUTTON_A, B, X, Y, LEFT_SHOULDER,
+  RIGHT_SHOULDER, BACK, START, LEFT_THUMB, RIGHT_THUMB, BIGBUTTON`, then `INPUT_XBUTTON_12`…; hats are
+  `INPUT_XBUTTON_DPAD_UP` … `DPAD_DOWN_RIGHT`; axes `INPUT_JOYAXIS_X, Y, Z, RX, RY, RZ, SLIDER1, SLIDER2`, with
+  `sgn="1"`/`"-1"` when an axis drives an action or state. The player picks each device's X4 number (stored in
+  localStorage by device id), since the browser's order isn't X4's. Unchecked with real hardware: Chromium's raw axis
+  order (HID usage: X, Y, Z, Rx, Ry, Rz, Slider, Dial; hat at axis 9), the pad triggers (LT → Z +, RT → RZ −, from the
+  player's own file), and Chromium's limit of 4 devices.
 - **Desktop app and updates** (2026-12-16): `electron/` (Electron 45, which runs Node 24, so it imports the `.ts`
   server directly; `asar` is off so type stripping can read the files).
   - `npm run app` runs it from source; `npm run dist` builds `out/Vantage-Setup-<version>.exe` (NSIS, per user, no

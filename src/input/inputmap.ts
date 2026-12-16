@@ -16,8 +16,10 @@ export interface Binding {
   source: string;
   /** X4's code, e.g. INPUT_KEYCODE_M_SHIFT; '' when the slot is empty. */
   code: string;
-  /** "Shift+M", "Axis RX −". */
+  /** "Shift+M", "J1 Btn 14", "J2 Axis Z +". */
   label: string;
+  /** Axis direction for actions and states bound to an axis: '1' or '-1'. */
+  sgn?: string;
 }
 
 export interface Control {
@@ -44,11 +46,33 @@ function elements(xml: string): Element[] {
 }
 
 /** Sources Vantage shows: keyboard, mouse and sticks. VR controllers and the compass menu are left out. */
-const SHOWN = /^(KEYBOARD|MOUSEBUTTONS|MOUSEAXES|JOYBUTTONS|JOYAXES)$/;
+const SHOWN = /^(KEYBOARD|MOUSEBUTTONS|MOUSEAXES|JOYBUTTONS(_[2-8])?|JOYAXES(_[2-8])?)$/;
+
+/**
+ * Joystick buttons as X4 writes them: button 1-11 use the Xbox names (text page 1009: A, B, X, Y, LB, RB, Back,
+ * Start, LS, RS, Big Button), 12 and up are numbered. Sticks are slots 1-8: JOYBUTTONS, JOYBUTTONS_2 … _8.
+ */
+export const XBUTTON_NAMES = ['A', 'B', 'X', 'Y', 'LEFT_SHOULDER', 'RIGHT_SHOULDER', 'BACK', 'START', 'LEFT_THUMB', 'RIGHT_THUMB', 'BIGBUTTON'];
+const XBUTTON_SHORT: Record<string, string> = { A: 'A', B: 'B', X: 'X', Y: 'Y', LEFT_SHOULDER: 'LB', RIGHT_SHOULDER: 'RB', BACK: 'Back', START: 'Start', LEFT_THUMB: 'LS', RIGHT_THUMB: 'RS', BIGBUTTON: 'Guide' };
+const HAT: Record<string, string> = { UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→', UP_LEFT: '↖', UP_RIGHT: '↗', DOWN_LEFT: '↙', DOWN_RIGHT: '↘' };
+export const JOY_AXES = ['X', 'Y', 'Z', 'RX', 'RY', 'RZ', 'SLIDER1', 'SLIDER2'];
+
+/** The stick's slot (1-8) from a source such as JOYBUTTONS_2; 0 for other sources. */
+export const joySlot = (source: string) => (/^JOY(BUTTONS|AXES)(?:_(\d))?$/.exec(source) ? Number(/_(\d)$/.exec(source)?.[1] ?? 1) : 0);
 
 function bindingLabel(source: string, code: string, sgn?: string): string {
   if (!code) return '';
   if (source === 'KEYBOARD') return keyLabel(code);
+  const slot = joySlot(source);
+  if (slot) {
+    const dir = sgn === '-1' ? ' −' : sgn === '1' ? ' +' : '';
+    const x = /^INPUT_XBUTTON_(\w+)$/.exec(code)?.[1];
+    if (x && /^\d+$/.test(x)) return `J${slot} Btn ${x}`;
+    if (x && x.startsWith('DPAD_')) return `J${slot} Hat ${HAT[x.slice(5)] ?? x.slice(5)}`;
+    if (x && XBUTTON_NAMES.includes(x)) return `J${slot} Btn ${XBUTTON_NAMES.indexOf(x) + 1} (${XBUTTON_SHORT[x]})`;
+    const ax = /^INPUT_JOYAXIS_(\w+)$/.exec(code)?.[1];
+    if (ax) return `J${slot} Axis ${ax.replace('SLIDER', 'Slider ')}${dir}`;
+  }
   const dir = sgn === '-1' ? ' −' : sgn === '1' ? ' +' : '';
   return code.replace(/^INPUT_(XBUTTON|JOYAXIS|JOYBUTTON|MOUSEAXIS|MOUSEBUTTON|KEYCODE)_/, (_, k: string) =>
     ({ XBUTTON: 'Pad ', JOYAXIS: 'Axis ', JOYBUTTON: 'Button ', MOUSEAXIS: 'Mouse ', MOUSEBUTTON: 'Mouse ', KEYCODE: '' })[k] ?? '') + dir;
@@ -130,7 +154,7 @@ export function readControls(xml: string, game: ControlCatalog | null): Control[
     if (!e.attrs.id || !SHOWN.test(source)) continue;
     const c = add(e.kind, e.attrs.id);
     const code = e.attrs.code ?? '';
-    if (code) c.bindings.push({ source, code, label: bindingLabel(source, code, e.attrs.sgn) });
+    if (code) c.bindings.push({ source, code, label: bindingLabel(source, code, e.attrs.sgn), ...(e.attrs.sgn ? { sgn: e.attrs.sgn } : {}) });
   }
   // Controls the game knows that the file doesn't bind yet.
   if (game) for (const id of game.contextsOf.keys()) {
@@ -144,20 +168,40 @@ export function readControls(xml: string, game: ControlCatalog | null): Control[
 export interface KeyEdit {
   kind: ControlKind;
   id: string;
-  /** The keyboard code to replace, or null to add one. */
+  /** The code to replace, or null to add one. */
   oldCode: string | null;
-  /** The new keyboard code, or null to remove oldCode. */
+  /** Its source without INPUT_SOURCE_ (KEYBOARD, JOYBUTTONS_2…); keyboard if left out. */
+  oldSource?: string;
+  /** Its axis direction ('1' / '-1'), when it's an axis bound to an action or state. */
+  oldSgn?: string | null;
+  /** The new code, or null to remove oldCode. */
   newCode: string | null;
+  source?: string;
+  sgn?: string | null;
+}
+
+/** The code that may go with each source: keys on the keyboard, buttons and hats on sticks, axes on axes. */
+function checkBinding(source: string, code: string, sgn: string | null | undefined, kind: ControlKind): void {
+  const ok = source === 'KEYBOARD' ? /^INPUT_KEYCODE_[A-Z0-9_]+$/.test(code)
+    : /^JOYBUTTONS(_[2-8])?$/.test(source) ? /^INPUT_XBUTTON_([A-Z_]+|\d{1,3})$/.test(code)
+      : /^JOYAXES(_[2-8])?$/.test(source) ? /^INPUT_JOYAXIS_(X|Y|Z|RX|RY|RZ|SLIDER1|SLIDER2)$/.test(code) : false;
+  if (!ok) throw new Error('bad key code');
+  if (sgn != null && sgn !== '1' && sgn !== '-1') throw new Error('bad axis direction');
+  if (kind === 'range' && source !== 'KEYBOARD' && !/^JOYAXES/.test(source)) throw new Error('an axis control needs an axis');
 }
 
 /** Applies one keyboard edit to the file's text, touching only that line. Throws if oldCode isn't bound. */
 export function applyKeyEdit(xml: string, edit: KeyEdit): string {
   if (!/^INPUT_(ACTION|STATE|RANGE)_[A-Z0-9_]+$/.test(edit.id)) throw new Error('bad control id');
-  if (edit.newCode !== null && !/^INPUT_KEYCODE_[A-Z0-9_]+$/.test(edit.newCode)) throw new Error('bad key code');
+  const source = edit.source ?? 'KEYBOARD', oldSource = edit.oldSource ?? 'KEYBOARD';
+  // An axis direction only means something for an action or state bound to an axis.
+  const sgn = /^JOYAXES/.test(source) && edit.kind !== 'range' ? (edit.sgn ?? '1') : null;
+  if (edit.newCode !== null) checkBinding(source, edit.newCode, sgn, edit.kind);
   const all = elements(xml);
   const same = all.filter((e) => e.kind === edit.kind && e.attrs.id === edit.id);
+  const newAttrs = edit.newCode === null ? '' : `source="INPUT_SOURCE_${source}" code="${edit.newCode}"${sgn ? ` sgn="${sgn}"` : ''}`;
   if (edit.oldCode) {
-    const hit = same.find((e) => e.attrs.source === 'INPUT_SOURCE_KEYBOARD' && e.attrs.code === edit.oldCode);
+    const hit = same.find((e) => e.attrs.source === `INPUT_SOURCE_${oldSource}` && e.attrs.code === edit.oldCode && (edit.oldSgn == null || e.attrs.sgn === edit.oldSgn));
     if (!hit) throw new Error(`${edit.id} is not bound to ${edit.oldCode}`);
     if (edit.newCode === null) {
       // Remove the whole line, with its indent and line break.
@@ -165,11 +209,10 @@ export function applyKeyEdit(xml: string, edit: KeyEdit): string {
       const lineEnd = xml.indexOf('\n', hit.end);
       return xml.slice(0, lineStart) + xml.slice(lineEnd < 0 ? hit.end : lineEnd + 1);
     }
-    const old = xml.slice(hit.start, hit.end);
-    return xml.slice(0, hit.start) + old.replace(`code="${edit.oldCode}"`, `code="${edit.newCode}"`) + xml.slice(hit.end);
+    return xml.slice(0, hit.start) + `<${edit.kind} id="${edit.id}" ${newAttrs}/>` + xml.slice(hit.end);
   }
   if (edit.newCode === null) return xml;
-  const line = `<${edit.kind} id="${edit.id}" source="INPUT_SOURCE_KEYBOARD" code="${edit.newCode}"/>`;
+  const line = `<${edit.kind} id="${edit.id}" ${newAttrs}/>`;
   const after = same.at(-1);
   if (after) {
     const lineStart = xml.lastIndexOf('\n', after.start) + 1;

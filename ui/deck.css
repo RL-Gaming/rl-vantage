@@ -290,3 +290,20 @@ textarea.search { padding: 10px 12px; min-height: 64px; }
 .kbtn[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); background: #12302C; }
 .kbtn.teal { border-color: var(--teal); color: var(--teal); }
 .kbtn:disabled { opacity: .45; cursor: default; }
+
+/* Controllers card on KEYS */
+.pad { border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px; margin: 6px 0; background: var(--ground); }
+.pad-top { display: flex; align-items: center; gap: 8px; }
+.pad-name { flex: 1; font: 600 13px var(--head, inherit); letter-spacing: .06em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pad-slot { width: auto; padding: 4px 6px; font-size: 11px; }
+.pad-axes { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px 10px; margin: 6px 0; }
+.pax { display: flex; align-items: center; gap: 6px; font: 10px var(--mono); color: var(--muted); }
+.pax span { width: 44px; }
+.pax i { position: relative; flex: 1; height: 6px; background: var(--border); border-radius: 3px; }
+.pax i::before { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--border-2); }
+.pax u { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; background: var(--teal); border-radius: 3px; }
+.pax.hat b { font: 14px var(--mono); color: var(--muted); } .pax.hat b.on { color: var(--teal); }
+.pad-btns { display: flex; flex-wrap: wrap; gap: 3px; }
+.pad-btns b { min-width: 22px; padding: 2px 3px; text-align: center; font: 10px var(--mono); color: var(--muted); border: 1px solid var(--border); border-radius: 3px; }
+.pad-btns b.on { color: var(--ground); background: var(--teal); border-color: var(--teal); }
+.pad-wake { margin: 4px 0 8px; color: var(--amber); font-size: 13px; }

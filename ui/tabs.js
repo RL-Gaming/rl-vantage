@@ -599,7 +599,7 @@
   // closes, so changes are only allowed while it isn't running; every change backs the file up first.
 
   let keysSection = 'ALL';
-  let editing = null; // { kind, id, oldCode, name }
+  let editing = null; // { kind, id, name, oldCode, oldSource, oldSgn, pick, shift, ctrl }
 
   function clashesOf(list) {
     // A keyboard key bound to two controls in the same section.
@@ -638,6 +638,11 @@
     banner.textContent = locked ? 'X4 is running. It writes this file back when it closes, so changes made now would be lost: close X4 to change keys. You can still look.' : '';
 
     const chips = (c, src) => c.bindings.filter((b) => src.test(b.source)).map((b) => `<span class="kchip">${esc(b.label)}</span>`).join('') || '<span class="muted">–</span>';
+    // Stick bindings can be changed or removed too: tap one, then press a button or move an axis.
+    const joyChips = (c) => c.bindings.filter((b) => /^JOY/.test(b.source)).map((b) => {
+      const on = editing && editing.kind === c.kind && editing.id === c.id && editing.oldSource === b.source && editing.oldCode === b.code && (editing.oldSgn ?? null) === (b.sgn ?? null);
+      return `<button type="button" class="kchip${on ? ' listening' : ''}" data-editjoy="${esc(b.code)}" data-src="${esc(b.source)}" data-sgn="${esc(b.sgn ?? '')}" ${locked ? 'disabled' : ''} title="Change this">${esc(b.label)}</button>`;
+    }).join('') || '<span class="muted">–</span>';
     setHTML($('keys-rows'), list.length ? list.map((c) => {
       const kb = c.bindings.filter((b) => b.source === 'KEYBOARD');
       const isEdit = editing && editing.kind === c.kind && editing.id === c.id;
@@ -645,22 +650,25 @@
       if (isEdit) {
         // Press it on the keyboard, or pick it on screen (touch screens have no keyboard).
         const opts = (keys.keylist ?? []).map((k) => `<option value="${esc(k.name)}"${k.name === editing.pick ? ' selected' : ''}>${esc(k.label)}</option>`).join('');
-        kcell = `<span class="kchip listening">PRESS A KEY…</span><span class="muted">or</span>
+        const removeB = editing.oldCode ? '<button type="button" class="kbtn red" data-remove="1">REMOVE</button>' : '';
+        if (c.kind === 'range') kcell = `<span class="kchip listening">MOVE AN AXIS…</span><span class="muted">a stick, throttle or pedal</span>
+          <button type="button" class="kbtn" data-cancel="1">CANCEL</button>${removeB}`;
+        else kcell = `<span class="kchip listening">PRESS A KEY OR STICK BUTTON…</span><span class="muted">or</span>
           <select class="search key-pick" data-pick="1" aria-label="Key"><option value="">Choose a key</option>${opts}</select>
           <button type="button" class="kbtn" data-mod="shift" aria-pressed="${Boolean(editing.shift)}">SHIFT</button>
           <button type="button" class="kbtn" data-mod="ctrl" aria-pressed="${Boolean(editing.ctrl)}">CTRL</button>
           <button type="button" class="kbtn teal" data-set="1" ${editing.pick ? '' : 'disabled'}>SET</button>
-          <button type="button" class="kbtn" data-cancel="1">CANCEL</button>${editing.oldCode ? '<button type="button" class="kbtn red" data-remove="1">REMOVE KEY</button>' : ''}`;
+          <button type="button" class="kbtn" data-cancel="1">CANCEL</button>${removeB}`;
       } else {
         kcell = kb.map((b) => {
           const clash = clashes.get(`${c.kind}|${c.id}|${b.code}`);
           return `<button type="button" class="kchip${clash ? ' clash' : ''}" data-edit="${esc(b.code)}" ${locked ? 'disabled' : ''} title="${clash ? esc('Also: ' + clash.join(', ')) : 'Change this key'}">${esc(b.label)}</button>`;
-        }).join('') + (c.kind !== 'range' && !locked ? '<button type="button" class="kbtn" data-add="1" title="Add a key">+</button>' : '') + (!kb.length && locked ? '<span class="muted">–</span>' : '');
+        }).join('') + (!locked ? `<button type="button" class="kbtn" data-add="1" title="${c.kind === 'range' ? 'Add an axis' : 'Add a key or stick button'}">+</button>` : '') + (!kb.length && locked ? '<span class="muted">–</span>' : '');
       }
       const tag = c.kind === 'state' ? '<span class="tag">HOLD</span>' : c.kind === 'range' ? '<span class="tag">AXIS</span>' : '';
       return `<tr data-kind="${c.kind}" data-id="${esc(c.id)}" class="${isEdit ? 'editing' : ''}">
         <td><div class="kname">${esc(c.name)} ${tag}${DECK_IDS.has(c.id) ? '<span class="tag teal">DECK</span>' : ''}</div><div class="sub">${esc(c.section)}</div></td>
-        <td class="kcell">${kcell}</td><td>${chips(c, /^JOY/)}</td><td>${chips(c, /^MOUSE/)}</td></tr>`;
+        <td class="kcell">${kcell}</td><td>${joyChips(c)}</td><td>${chips(c, /^MOUSE/)}</td></tr>`;
     }).join('') : '<tr><td colspan="4" class="muted">Nothing matches.</td></tr>');
 
     const bound = all.filter((c) => c.bindings.some((b) => b.source === 'KEYBOARD')).length;
@@ -673,11 +681,17 @@
       : '<li class="empty">None yet. Vantage backs up your bindings before its first change.</li>');
   }
 
-  async function saveKey(newCode) {
+  const saveKey = (newCode) => saveBinding(newCode && { source: 'KEYBOARD', code: newCode });
+
+  /** Save the binding being edited as { source, code, sgn? }, or remove it (null). */
+  async function saveBinding(b) {
     const e = editing;
     editing = null;
-    const { result, message } = await post('/api/keys/edit', { kind: e.kind, id: e.id, oldCode: e.oldCode, newCode });
-    if (result === 'ok') toast(newCode ? `Saved: ${e.name}. Your old bindings are backed up.` : `Removed the key from ${e.name}.`, 'teal');
+    const { result, message } = await post('/api/keys/edit', {
+      kind: e.kind, id: e.id, oldCode: e.oldCode, oldSource: e.oldSource ?? 'KEYBOARD', oldSgn: e.oldSgn ?? null,
+      newCode: b?.code ?? null, source: b?.source ?? 'KEYBOARD', sgn: b?.sgn ?? null
+    });
+    if (result === 'ok') toast(b ? `Saved: ${e.name}. Your old bindings are backed up.` : `Removed it from ${e.name}.`, 'teal');
     else toast(result === 'gamerunning' ? 'X4 is running: close it to change keys.' : `Not saved: ${message ?? result}`, 'red');
     await loadKeys(true);
   }
@@ -765,9 +779,14 @@
     const c = controlOf(row.dataset.kind, row.dataset.id);
     if (e.target.closest('[data-cancel]')) { editing = null; return renderTab(); }
     if (e.target.closest('[data-remove]')) return void saveKey(null);
-    const edit = e.target.closest('[data-edit]'), add = e.target.closest('[data-add]');
-    if ((edit || add) && c) {
-      editing = { kind: c.kind, id: c.id, name: c.name, oldCode: edit ? edit.dataset.edit : null, pick: '', shift: false, ctrl: false };
+    const edit = e.target.closest('[data-edit]'), add = e.target.closest('[data-add]'), joy = e.target.closest('[data-editjoy]');
+    if ((edit || add || joy) && c) {
+      editing = {
+        kind: c.kind, id: c.id, name: c.name, pick: '', shift: false, ctrl: false,
+        oldCode: edit ? edit.dataset.edit : joy ? joy.dataset.editjoy : null,
+        oldSource: joy ? joy.dataset.src : 'KEYBOARD', oldSgn: joy?.dataset.sgn || null
+      };
+      pads.armCapture();
       window.vantageApp?.wantFocus(true); // pull the keyboard to the deck, so the next key press arrives here
       renderTab();
       return;
@@ -789,6 +808,7 @@
   // Capturing a new key: the next key pressed (with Shift and/or Ctrl) becomes the binding.
   window.addEventListener('keydown', (e) => {
     if (!editing || tab !== 'KEYS') return;
+    if (editing.kind === 'range') { e.preventDefault(); toast('This control needs an axis: move a stick, throttle or pedal.', 'amber'); return; }
     if (/^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code)) return; // wait for the key that goes with them
     e.preventDefault();
     e.stopPropagation();
@@ -799,6 +819,147 @@
   }, true);
 
   window.addEventListener('resize', () => { if (tab === 'COCKPIT') renderTab(); });
+
+  // ---- Controllers (sticks, throttles, pedals, pads) --------------------------------------------------------------
+  // Read with the browser's Gamepad API, which lists a device only after one of its buttons is pressed. X4 numbers
+  // its sticks 1-8 (Settings → Controls → Manage controllers / joysticks) and writes JOYBUTTONS, JOYBUTTONS_2 … for
+  // them; the player tells Vantage which number each device has, since the browser's order isn't X4's.
+  const pads = (() => {
+    const HAT_DIRS = ['UP', 'UP_RIGHT', 'RIGHT', 'DOWN_RIGHT', 'DOWN', 'DOWN_LEFT', 'LEFT', 'UP_LEFT'];
+    const HAT_ARROWS = { UP: '↑', UP_RIGHT: '↗', RIGHT: '→', DOWN_RIGHT: '↘', DOWN: '↓', DOWN_LEFT: '↙', LEFT: '←', UP_LEFT: '↖' };
+    const XNAMES = ['A', 'B', 'X', 'Y', 'LEFT_SHOULDER', 'RIGHT_SHOULDER', 'BACK', 'START', 'LEFT_THUMB', 'RIGHT_THUMB', 'BIGBUTTON'];
+    // Raw (DirectInput-style) devices: Chromium puts each axis at its HID usage (X, Y, Z, Rx, Ry, Rz, Slider, Dial)
+    // and the hat switch at axis 9. X4 calls them X, Y, Z, RX, RY, RZ, SLIDER1, SLIDER2.
+    const RAW_AXES = ['X', 'Y', 'Z', 'RX', 'RY', 'RZ', 'SLIDER1', 'SLIDER2'];
+    // Xbox-style pads ("standard" mapping): buttons in the W3C order; triggers are X4's Z and RZ axes.
+    const STD_BUTTONS = ['A', 'B', 'X', 'Y', 'LEFT_SHOULDER', 'RIGHT_SHOULDER', 'LT', 'RT', 'BACK', 'START', 'LEFT_THUMB', 'RIGHT_THUMB', 'DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'BIGBUTTON'];
+    const STD_AXES = ['X', 'Y', 'RX', 'RY'];
+    const SLOTS_KEY = 'vantage.padSlots';
+    let slots = {};
+    try { slots = JSON.parse(localStorage.getItem(SLOTS_KEY) || '{}'); } catch { /* start empty */ }
+    let base = null; // resting state when a capture starts: Map<pad key, { axes, buttons }>
+    let shape = '';
+
+    const list = () => [...(navigator.getGamepads?.() ?? [])].filter(Boolean);
+    // Two identical sticks share an id, so the key adds which of them it is.
+    const keyOf = (gp, all) => `${gp.id}|${all.filter((g) => g.id === gp.id && g.index < gp.index).length}`;
+    const slotOf = (gp, all) => slots[keyOf(gp, all)] ?? Math.min(8, all.indexOf(gp) + 1);
+    const src = (kind, slot) => `JOY${kind}${slot > 1 ? '_' + slot : ''}`;
+    const nameOf = (gp) => gp.id.replace(/\s*\([^)]*(?:Vendor:|STANDARD GAMEPAD)[^)]*\)\s*/gi, ' ').replace(/\s+/g, ' ').trim() || 'Controller';
+    const isHat = (gp, i, v) => gp.mapping !== 'standard' && (i === 9 || Math.abs(v) > 1.01);
+    const hatDir = (v) => (Math.abs(v) > 1.01 ? null : HAT_DIRS[Math.round((v + 1) * 3.5) % 8]);
+    const btnCode = (n) => `INPUT_XBUTTON_${n <= 11 ? XNAMES[n - 1] : n}`; // n counts from 1
+    const axisLabel = (gp, i) => (gp.mapping === 'standard' ? STD_AXES[i] : RAW_AXES[i]) ?? `#${i + 1}`;
+
+    function snapshot() {
+      const all = list(), m = new Map();
+      for (const gp of all) m.set(keyOf(gp, all), { axes: [...gp.axes], buttons: gp.buttons.map((b) => b.pressed || b.value > 0.5) });
+      return m;
+    }
+
+    /** What a change since the capture started means in X4's terms, or null. */
+    function detect(gp, all, was) {
+      const slot = slotOf(gp, all);
+      const std = gp.mapping === 'standard';
+      for (let i = 0; i < gp.buttons.length; i++) {
+        const down = gp.buttons[i].pressed || gp.buttons[i].value > 0.5;
+        if (!down || was.buttons[i]) continue;
+        if (std) {
+          const n = STD_BUTTONS[i];
+          if (n === 'LT') return { source: src('AXES', slot), code: 'INPUT_JOYAXIS_Z', sgn: '1', axis: true };
+          if (n === 'RT') return { source: src('AXES', slot), code: 'INPUT_JOYAXIS_RZ', sgn: '-1', axis: true };
+          if (n) return { source: src('BUTTONS', slot), code: `INPUT_XBUTTON_${n}` };
+        } else return { source: src('BUTTONS', slot), code: btnCode(i + 1) };
+      }
+      for (let i = 0; i < gp.axes.length; i++) {
+        const v = gp.axes[i], v0 = was.axes[i] ?? 0;
+        if (isHat(gp, i, v0) || isHat(gp, i, v)) {
+          const d = hatDir(v);
+          if (d && d !== hatDir(v0)) return { source: src('BUTTONS', slot), code: `INPUT_XBUTTON_DPAD_${d}` };
+          continue;
+        }
+        const name = std ? STD_AXES[i] : RAW_AXES[i];
+        if (!name || Math.abs(v - v0) < 0.5) continue;
+        const sgn = Math.abs(v) > 0.5 ? (v > 0 ? '1' : '-1') : (v > v0 ? '1' : '-1');
+        return { source: src('AXES', slot), code: `INPUT_JOYAXIS_${name}`, sgn, axis: true };
+      }
+      return null;
+    }
+
+    function capture(all) {
+      if (!editing || tab !== 'KEYS' || keys?.gameRunning) { base = null; return; }
+      if (!base) { base = snapshot(); return; }
+      for (const gp of all) {
+        const k = keyOf(gp, all);
+        const was = base.get(k);
+        if (!was) { base.set(k, snapshot().get(k)); continue; } // just woke up: its first press only wakes it
+        const hit = detect(gp, all, was);
+        if (!hit) continue;
+        if (editing.kind === 'range' && !hit.axis) { toast('This control needs an axis: move a stick, throttle or pedal.', 'amber'); base = snapshot(); return; }
+        base = null;
+        const { axis, ...b } = hit;
+        void saveBinding(editing.kind === 'range' ? { source: b.source, code: b.code } : b);
+        return;
+      }
+    }
+
+    function renderCard(all) {
+      const el = $('keys-pads');
+      const sig = all.map((gp) => `${keyOf(gp, all)}:${gp.buttons.length}:${gp.axes.length}:${slotOf(gp, all)}`).join(',') + `|${Boolean(editing)}`;
+      if (sig === shape) return;
+      shape = sig;
+      const opts = (sel) => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<option value="${n}"${n === sel ? ' selected' : ''}>X4 STICK ${n}</option>`).join('');
+      el.innerHTML = `<h2 class="h">YOUR CONTROLLERS <span class="lbl">STICKS · THROTTLES · PEDALS · PADS</span></h2>
+        ${all.length ? all.map((gp) => {
+          const axes = gp.axes.map((v, i) => isHat(gp, i, v) ? `<div class="pax hat"><span>HAT</span><b data-hat="${i}">·</b></div>`
+            : `<div class="pax"><span>${esc(axisLabel(gp, i))}</span><i><u data-ax="${i}"></u></i></div>`).join('');
+          const btns = gp.buttons.map((_, i) => `<b data-bt="${i}">${gp.mapping === 'standard' ? esc((STD_BUTTONS[i] ?? String(i + 1)).replace('LEFT_SHOULDER', 'LB').replace('RIGHT_SHOULDER', 'RB').replace('LEFT_THUMB', 'LS').replace('RIGHT_THUMB', 'RS').replace('BIGBUTTON', 'GUIDE').replace('DPAD_', '')) : i + 1}</b>`).join('');
+          return `<div class="pad" data-pad="${esc(keyOf(gp, all))}">
+            <div class="pad-top"><span class="pad-name" title="${esc(gp.id)}">${esc(nameOf(gp))}</span>
+              <select class="search pad-slot" data-slot="${esc(keyOf(gp, all))}" aria-label="X4 stick number">${opts(slotOf(gp, all))}</select></div>
+            <div class="sub">${gp.mapping === 'standard' ? 'Pad' : 'Joystick'} · ${gp.buttons.length} buttons · ${gp.axes.length} axes</div>
+            <div class="pad-axes">${axes}</div><div class="pad-btns">${btns}</div></div>`;
+        }).join('') : '<p class="pad-wake">Press a button on each stick, throttle, pedal set or pad to wake it.</p>'}
+        <p class="muted" style="margin:0">${editing ? 'Listening: press a button, push a hat or move an axis to bind it.' : 'Tap + or a stick binding in the list, then press the button or move the axis you want.'}
+        Set each device's number to the one X4 gives it in Settings → Controls → Manage controllers / joysticks.</p>
+        ${new Set(all.map((gp) => slotOf(gp, all))).size < all.length ? '<p class="pad-wake" style="margin:6px 0 0">Two devices have the same X4 number: give each its own.</p>' : ''}`;
+    }
+
+    function paint(all) {
+      for (const gp of all) {
+        const card = document.querySelector(`#keys-pads .pad[data-pad="${CSS.escape(keyOf(gp, all))}"]`);
+        if (!card) continue;
+        gp.axes.forEach((v, i) => {
+          const u = card.querySelector(`[data-ax="${i}"]`);
+          if (u) { const c = Math.max(-1, Math.min(1, v)); u.style.left = `${50 + Math.min(0, c) * 50}%`; u.style.width = `${Math.abs(c) * 50}%`; }
+          const h = card.querySelector(`[data-hat="${i}"]`);
+          if (h) { const d = hatDir(v); h.textContent = d ? HAT_ARROWS[d] : '·'; h.classList.toggle('on', Boolean(d)); }
+        });
+        gp.buttons.forEach((b, i) => card.querySelector(`[data-bt="${i}"]`)?.classList.toggle('on', b.pressed || b.value > 0.5));
+      }
+    }
+
+    function frame() {
+      if (tab === 'KEYS') {
+        const all = list();
+        renderCard(all);
+        paint(all);
+        capture(all);
+      } else base = null;
+      requestAnimationFrame(frame);
+    }
+
+    $('keys-pads').addEventListener('change', (e) => {
+      const k = e.target.dataset.slot;
+      if (!k) return;
+      slots[k] = Number(e.target.value);
+      localStorage.setItem(SLOTS_KEY, JSON.stringify(slots));
+      base = null;
+    });
+    window.addEventListener('gamepadconnected', (e) => { if (tab === 'KEYS') toast(`Found ${nameOf(e.gamepad)}.`, 'teal'); });
+    requestAnimationFrame(frame);
+    return { armCapture() { base = null; } };
+  })();
 
   showTab(tab);
   setInterval(() => { watch(); renderTab(); }, 1000);

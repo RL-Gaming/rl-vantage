@@ -103,7 +103,11 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
         if (url.pathname === '/api/keys/edit') {
           if (!KINDS.has(kind)) return json(res, { result: 'bad' }, 400);
           try {
-            return json(res, { result: await state.keys.edit({ kind: kind as 'action', id, oldCode: b.oldCode ? String(b.oldCode) : null, newCode: b.newCode ? String(b.newCode) : null }) });
+            const opt = (v: unknown) => (v == null || v === '' ? undefined : String(v));
+            return json(res, { result: await state.keys.edit({
+              kind: kind as 'action', id, oldCode: b.oldCode ? String(b.oldCode) : null, newCode: b.newCode ? String(b.newCode) : null,
+              oldSource: opt(b.oldSource), source: opt(b.source), oldSgn: opt(b.oldSgn) ?? null, sgn: opt(b.sgn) ?? null
+            }) });
           } catch (e) { return json(res, { result: 'bad', message: (e as Error).message }, 400); }
         }
         if (url.pathname === '/api/keys/restore') return json(res, { result: await state.keys.restore(String(b.name ?? '')) });
