@@ -384,3 +384,7 @@ textarea.search { padding: 10px 12px; min-height: 64px; }
 .msteps { margin: 6px 0 0; padding-left: 22px; font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
 .msteps li.done { text-decoration: line-through; opacity: .6; }
 .msteps li.now { color: var(--teal); font-weight: 600; }
+
+/* Settings → Game: Vantage Link steps */
+.set-card ol.steps { margin: 8px 0 4px 20px; padding: 0; line-height: 1.6; }
+.set-card code { font-family: var(--mono, Consolas, monospace); color: var(--bright); background: var(--teal-bg); padding: 1px 6px; border-radius: 3px; }

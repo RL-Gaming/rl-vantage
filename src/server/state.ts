@@ -14,7 +14,7 @@ import { findGameDir, findProfileDir, isGameDir, isProfileDir, listProfiles, typ
 import { GameMap } from '../gamedata/map.ts';
 import { GameNames } from '../gamedata/names.ts';
 import { fromYawPitchRoll, MeshBuilder, ModelLibrary, packMesh } from '../gamedata/models.ts';
-import { logPath } from '../install/link.ts';
+import { installLink, LAUNCH_OPTION, linkStatus, logPath, type LinkStatus } from '../install/link.ts';
 import { DemoPlayer } from '../live/demo.ts';
 import { GameInfoBuilder, Inbox, type CommandLink, type CommandResult, type Docked, type Hold, type MissionList } from '../live/gameinfo.ts';
 import { lastLoadedSave, LogTail } from '../live/logtail.ts';
@@ -56,6 +56,7 @@ export interface GamePayload {
   profileDir: string | null;
   profileFrom: 'auto' | 'manual' | 'missing';
   profiles: ProfileInfo[];
+  link: LinkPayload | null;
   saves: SaveHeader[];
   /** The chosen save, or null for "always the newest". */
   save: string | null;
@@ -72,6 +73,13 @@ export interface DeckStatus {
   saveError: string | null;
   /** 'missing' (no log), 'waiting' (log, no data yet), 'live', 'stale' (no tick for 5 s) */
   live: string;
+  /** Vantage Link in the game folder: 'none', 'old' (an older version than Vantage ships), 'ok'; null = no game folder. */
+  link?: 'none' | 'old' | 'ok' | null;
+}
+/** Settings → Game: Vantage Link and the game log. */
+export interface LinkPayload extends LinkStatus {
+  launchOption: string;
+  log: { path: string; exists: boolean; modified: string | null } | null;
 }
 
 export class DeckState extends EventEmitter {
@@ -180,6 +188,7 @@ export class DeckState extends EventEmitter {
         // VANTAGE_INBOX: tests only, so a test deck never writes into the real game folder.
         this.inbox = new Inbox(process.env.VANTAGE_INBOX ?? join(this.status.gameDir, 'extensions', 'vantage_link', 'inbox.txt'));
         void this.inbox.clear().catch(() => null); // so inbox.lua is there for the game to load
+        void this.keepLinkCurrent();
       }
       this.tail.on('line', (l) => info.add(l));
       this.tail.on('loading', (name: string) => {
@@ -270,7 +279,46 @@ export class DeckState extends EventEmitter {
       if (!this.headers.has(key)) this.headers.set(key, await peekSave(f, this.names));
       return this.headers.get(key)!;
     }));
-    return { gameDir: this.status.gameDir, gameFrom: this.gameFrom, profileDir: dir, profileFrom: this.profileFrom, profiles: await listProfiles(), saves, save: this.choices.save ?? null, demo: this.choices.demo !== false };
+    return { gameDir: this.status.gameDir, gameFrom: this.gameFrom, profileDir: dir, profileFrom: this.profileFrom, profiles: await listProfiles(), saves, save: this.choices.save ?? null, demo: this.choices.demo !== false,
+      link: await this.linkPayload() };
+  }
+
+  async linkPayload(): Promise<LinkPayload | null> {
+    if (!this.status.gameDir) return null;
+    const s = await linkStatus(this.status.gameDir);
+    this.setLinkStatus(s);
+    const dir = this.status.profileDir;
+    const st = dir ? await stat(logPath(dir)).catch(() => null) : null;
+    return { ...s, launchOption: LAUNCH_OPTION, log: dir ? { path: logPath(dir), exists: !!st, modified: st ? st.mtime.toISOString() : null } : null };
+  }
+
+  private setLinkStatus(s: LinkStatus | null): void {
+    const v = !s ? null : !s.installed ? 'none' : s.outdated ? 'old' : 'ok';
+    if (this.status.link === v) return;
+    this.status.link = v;
+    this.emit('status');
+  }
+
+  /** Settings → Game → INSTALL: copy Vantage Link into the game's extensions folder. X4 loads it at its next start. */
+  async installLink(): Promise<'ok' | 'nogame' | 'noextensions' | 'error'> {
+    if (!this.status.gameDir) return 'nogame';
+    try {
+      await installLink(this.status.gameDir);
+    } catch (e) {
+      return /No extensions folder/.test(String(e)) ? 'noextensions' : 'error';
+    }
+    await this.inbox?.clear().catch(() => null);
+    this.setLinkStatus(await linkStatus(this.status.gameDir));
+    return 'ok';
+  }
+
+  /** At start: an installed Vantage Link older than the one this version ships is updated (the player chose to have it).
+   * Never from a test deck (VANTAGE_INBOX set), so tests can't write into a real game folder. */
+  private async keepLinkCurrent(): Promise<void> {
+    if (!this.status.gameDir) return;
+    const s = await linkStatus(this.status.gameDir).catch(() => null);
+    if (s?.outdated && !process.env.VANTAGE_INBOX) { await this.installLink(); return; }
+    this.setLinkStatus(s);
   }
 
   /**

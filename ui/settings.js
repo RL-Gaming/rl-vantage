@@ -191,6 +191,32 @@
       </section>`;
   }
 
+  // Vantage Link: the small game extension that sends live data (and carries out ACCEPT, TRACK, BUY, SELL).
+  const LINK_SAYS = { ok: 'Installed. Now (re)start X4 and fly a ship: the badge turns LIVE.', nogame: 'Find the X4 game folder first (below).',
+    noextensions: "The game folder has no extensions folder: start X4 once, then try again.", error: "Couldn't copy it into the game folder. Is it read-only?" };
+  function linkCard() {
+    const l = game.link;
+    if (!l) return '';
+    const state = !l.installed ? ['red', 'NOT INSTALLED'] : l.outdated ? ['amber', `VERSION ${esc(l.installedVersion)} · VANTAGE HAS ${esc(l.bundledVersion)}`] : ['teal', `INSTALLED · VERSION ${esc(l.installedVersion)}`];
+    const log = l.log;
+    const logLine = !log ? '' : log.exists
+      ? `<p class="muted">Game log found, last written ${esc(ago(log.modified))}.</p>`
+      : `<p class="muted amber">No game log yet: X4 needs the launch option from step 2, then a restart.</p>`;
+    return `<section class="set-card">
+        <h3>LIVE DATA · VANTAGE LINK</h3>
+        <div class="set-row"><span class="chip ${state[0]}">${state[1]}</span>
+          <button type="button" class="key" id="link-install">${!l.installed ? 'INSTALL' : l.outdated ? 'UPDATE' : 'INSTALL AGAIN'}</button></div>
+        <p class="muted">Your ship, nearby ships, missions, the station you're docked at and your hold come live from the
+          game through Vantage Link, a small extension Vantage puts in X4's <i>extensions</i> folder. It never goes into your saves.</p>
+        <ol class="muted steps">
+          <li>Press INSTALL.</li>
+          <li>In Steam: right-click X4: Foundations → Properties → Launch options, and add <code>${esc(l.launchOption)}</code>.</li>
+          <li>Start X4 (restart it if it was running) and load a game. The badge at the top turns LIVE.</li>
+        </ol>
+        ${logLine}
+      </section>`;
+  }
+
   function renderGame() {
     if (!game) { void loadGame(); return '<p class="muted">Looking for X4…</p>'; }
     const loaded = typeof status === 'object' ? status.saveFile : null;
@@ -213,6 +239,7 @@
         </div>
       </section>` : '';
     return `${gameNote ? `<p class="lbl ${gameNoteCls} game-note">${esc(gameNote)}</p>` : ''}
+      ${linkCard()}
       ${folderCard('gameDir', 'X4 GAME FOLDER', 'Where X4: Foundations is installed: the folder with X4.exe in it. Vantage reads names, the map and 3D models from it. Steam usually puts it in <i>Steam\\steamapps\\common\\X4 Foundations</i>.')}
       ${folderCard('profileDir', 'X4 PROFILE FOLDER', 'Where X4 keeps your saves and key bindings: <i>Documents\\Egosoft\\X4\\&lt;number&gt;</i>.')}
       ${profiles}${saves}
@@ -378,6 +405,12 @@
     if (sec) { section = sec.dataset.sec; return render(); }
     const lg = e.target.closest('[data-legal]');
     if (lg) { await legal(lg.dataset.legal); return render(); }
+    if (e.target.closest('#link-install')) {
+      gameNote = 'Installing Vantage Link…'; gameNoteCls = ''; render();
+      const r = await (await fetch('/api/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'install' }) })).json().catch(() => ({ result: 'error' }));
+      gameNote = LINK_SAYS[r.result] ?? LINK_SAYS.error; gameNoteCls = r.result === 'ok' ? 'teal' : 'amber';
+      return loadGame();
+    }
     const pick = e.target.closest('[data-pick]');
     if (pick && app) {
       const kind = pick.dataset.pick;

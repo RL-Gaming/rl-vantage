@@ -658,7 +658,7 @@
   /** Commands sent and waiting for the game: seq -> { verb, id, label }; and the last answers by offer id. */
   const sent = new Map(), answers = new Map();
   const isLive = () => status?.live === 'live';
-  const NEED_V8 = 'Needs Vantage Link 9 and the game running: install it from Settings → Game (or <i>npm run link -- install</i>), then restart X4.';
+  const NEED_V8 = 'Needs Vantage Link and the game running: install it from Settings → Game, then restart X4.';
   const SAYS = { ok: 'DONE', gone: 'OFFER GONE', noactor: 'CAN\'T ACCEPT HERE', notdocked: 'NOT DOCKED', noship: 'NOT IN A SHIP', noamount: 'NO AMOUNT', unknown: 'NOT KNOWN' };
   const timeStr = (s) => !(s > 0) ? '' : s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}m` : `${Math.floor(s / 60)}m ${String(Math.floor(s % 60)).padStart(2, '0')}s`;
   // v12 sends the game's own faction name; before that, the save's (or the id).

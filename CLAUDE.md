@@ -146,6 +146,11 @@ affiliated with Egosoft.
     the window re-asserts topmost and `moveTop()`s (no activation), as the taskbar came back over it. Settings → Deck window has a screen picker; a tray icon (drawn in code) shows the window, moves it
     to a screen, or quits; starting Vantage again brings the window back onto a screen.
   - Settings dialog (`ui/settings.js`): Game, Updates, Look and layout, Deck window, Help, About.
+  - Vantage Link in the installed app (from 0.1.20): `build.files` ships `game-extension/**` (up to 0.1.19 it was
+    left out, so players had no way to install it: LIVE · WAITING forever). Settings → Game has a LIVE DATA ·
+    VANTAGE LINK card (status, INSTALL/UPDATE via POST `/api/link`, launch option steps, whether the log exists);
+    `status.link` is 'none'/'old'/'ok' and the waiting text points to INSTALL. At start an installed but older link is
+    updated by itself (`keepLinkCurrent`; skipped when `VANTAGE_INBOX` is set, so test decks never touch a real game).
   - Look and layout (`ui/look.js`, loaded first; localStorage `vantage.look`): accent colour (the design's eight faction
     colours plus Xenon red, Kha'ak pink, Ministry lime, and Vigor black, which turns the deck's grounds black; CSS follows `--teal`/`--teal-bg`, the maps via `TEAL` and `OWNER_COLOURS.player` on the
     `vantage-look` event), size (Electron `setZoomFactor` through `vantageApp.setZoom`; untested in the app), tabs on

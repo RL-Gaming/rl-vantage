@@ -450,7 +450,7 @@ function renderSide() {
          <div><div class="lbl">Friends</div><div class="num" style="color:${BLUE}">${(live.contacts ?? []).filter((c) => stance(c.owner) === 'friend').length}</div></div>
          <div><div class="lbl">Neutral</div><div class="num" style="color:${GREY}">${(live.contacts ?? []).filter((c) => stance(c.owner) !== 'friend').length}</div></div>
        </div>`
-    : `<span class="muted">${status.live === 'missing' ? 'No game log. Start X4 with -logfile debuglog.txt.' : 'Waiting for the game… fly a ship to see live data.'}</span>`);
+    : `<span class="muted">${status.link === 'none' ? 'Vantage Link isn\'t in the game yet: Settings → Game → INSTALL, then restart X4.' : status.live === 'missing' ? 'No game log. Start X4 with -logfile debuglog.txt.' : 'Waiting for the game… fly a ship to see live data.'}</span>`);
 
   const ct = live?.contacts ?? [];
   $('contact-count').textContent = ct.length ? `${ct.length} WITHIN 25 KM` : '';
