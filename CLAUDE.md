@@ -197,7 +197,7 @@ affiliated with Egosoft.
   `none` clears), and sends each mission's briefing steps (`GetMissionDetails` returns 12/13: objectives with
   .step/.text, current step), difficulty's name (`ConvertMissionLevelString`) and place (return 21, associated
   component); offers send steps, difficulty name and time allowed. Mission cards open with a tap; TRACK on your
-  missions. Unchecked in game: track, steps, place.
+  missions. Unchecked in game: track, steps, place. v12: offers and missions also send the faction's name (`GetFactionData(f, "name")`); texts the game can't find ("=ReadText1001-4000=") and empty place parts are dropped.
 - **Dropdowns without focus**: a non-focusable window can't open native `<select>` popups, so outside KEYS and
   Settings tapping one opens the deck's own `.pick-menu` list (ui/tabs.js). STATION shows one row per ware, like
   the game's trade screen (ship, sell offer, stock, BUY, buy offer, wants, SELL).

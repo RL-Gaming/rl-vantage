@@ -661,7 +661,8 @@
   const NEED_V8 = 'Needs Vantage Link 9 and the game running: install it from Settings → Game (or <i>npm run link -- install</i>), then restart X4.';
   const SAYS = { ok: 'DONE', gone: 'OFFER GONE', noactor: 'CAN\'T ACCEPT HERE', notdocked: 'NOT DOCKED', noship: 'NOT IN A SHIP', noamount: 'NO AMOUNT', unknown: 'NOT KNOWN' };
   const timeStr = (s) => !(s > 0) ? '' : s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}m` : `${Math.floor(s / 60)}m ${String(Math.floor(s % 60)).padStart(2, '0')}s`;
-  const facName = (id) => factionName(id);
+  // v12 sends the game's own faction name; before that, the save's (or the id).
+  const facName = (x) => x.factionName || factionName(x.faction);
 
   // Vantage Link v10 says whether it can read the deck's commands. X4's Protected UI Mode (on by default) stops it.
   let cmds = null;
@@ -686,7 +687,7 @@
       return;
     }
     const q = $('offer-q').value.trim().toLowerCase();
-    const offers = missions.offers.filter((o) => !q || [o.name, o.faction, facName(o.faction), o.subtype, o.type, o.where, o.description].join(' ').toLowerCase().includes(q))
+    const offers = missions.offers.filter((o) => !q || [o.name, o.faction, facName(o), o.subtype, o.type, o.where, o.description].join(' ').toLowerCase().includes(q))
       .sort((a, b) => b.reward - a.reward);
     // Cards open with a tap: the full briefing, its steps, reward, difficulty, time, where it points.
     const caret = (id) => `<span class="mcaret">${openCards.has(id) ? '▾' : '▸'}</span>`;
@@ -696,9 +697,9 @@
       const ans = answers.get(o.id), open = openCards.has(o.id);
       return `<article class="mcard${open ? ' open' : ''}" data-card="${esc(o.id)}">
         <div class="mtop"><b>${caret(o.id)}${esc(o.name)}</b><span class="n teal">${o.reward ? fmt(o.reward) + ' Cr' : esc(o.rewardText)}</span></div>
-        <div class="sub">${esc(facName(o.faction))} · ${esc(o.subtype || o.type)}${o.level ? ' · ' + esc(o.level) : ''}${o.where ? ' · ' + esc(o.where) : ''}${o.duration > 0 ? ' · offer ends in ' + timeStr(o.duration) : ''}</div>
+        <div class="sub">${esc(facName(o))} · ${esc(o.subtype || o.type)}${o.level ? ' · ' + esc(o.level) : ''}${o.where ? ' · ' + esc(o.where) : ''}${o.duration > 0 ? ' · offer ends in ' + timeStr(o.duration) : ''}</div>
         <p class="mdesc">${esc(o.description)}</p>
-        ${open ? facts([['Reward', esc([o.reward ? fmt(o.reward) + ' Cr' : '', o.rewardText].filter(Boolean).join(' · '))], ['Difficulty', esc(o.level)], ['Time allowed', o.timeAllowed > 0 ? timeStr(o.timeAllowed) : ''], ['Where', esc(o.where)], ['Offered by', esc(facName(o.faction))]]) + stepList(o.steps ?? [], 0) : ''}
+        ${open ? facts([['Reward', esc([o.reward ? fmt(o.reward) + ' Cr' : '', o.rewardText].filter(Boolean).join(' · '))], ['Difficulty', esc(o.level)], ['Time allowed', o.timeAllowed > 0 ? timeStr(o.timeAllowed) : ''], ['Where', esc(o.where)], ['Offered by', esc(facName(o))]]) + stepList(o.steps ?? [], 0) : ''}
         <div class="mact">${ans ? `<span class="chip ${ans.cls}">${esc(ans.text)}</span>` : ''}
           <button type="button" class="key" data-accept="${esc(o.id)}" data-label="${esc(o.name)}" ${isLive() ? '' : 'disabled'}>ACCEPT</button></div>
       </article>`;
@@ -709,10 +710,10 @@
       const ans = answers.get(m.id), open = openCards.has(m.id);
       return `<article class="mcard${m.active ? ' on' : ''}${open ? ' open' : ''}" data-card="${esc(m.id)}">
         <div class="mtop"><b>${caret(m.id)}${esc(m.name)}</b>${m.active ? '<span class="chip teal">ACTIVE</span>' : ''}</div>
-        <div class="sub">${esc(facName(m.faction))} · ${esc(m.subtype || m.type)}${m.reward ? ' · ' + fmt(m.reward) + ' Cr' : ''}${m.timeLeft > 0 ? ' · <span class="amber">' + timeStr(m.timeLeft) + ' left</span>' : ''}</div>
+        <div class="sub">${esc(facName(m))} · ${esc(m.subtype || m.type)}${m.reward ? ' · ' + fmt(m.reward) + ' Cr' : ''}${m.timeLeft > 0 ? ' · <span class="amber">' + timeStr(m.timeLeft) + ' left</span>' : ''}</div>
         ${m.objective ? `<p class="mobj">▸ ${esc(m.objective)}${m.progressMax > 0 ? ` <span class="n">${m.progress}/${m.progressMax}</span>` : ''}</p>` : ''}
         ${m.progressMax > 0 ? `<div class="mbar"><i style="width:${Math.min(100, m.progress / m.progressMax * 100)}%"></i></div>` : ''}
-        ${open ? `<p class="mdesc full">${esc(m.description)}</p>` + facts([['Reward', esc([m.reward ? fmt(m.reward) + ' Cr' : '', m.rewardText].filter(Boolean).join(' · '))], ['Difficulty', esc(m.level)], ['Time left', m.timeLeft > 0 ? timeStr(m.timeLeft) : ''], ['Where', esc(m.where)], ['For', esc(facName(m.faction))]]) + stepList(m.steps ?? [], m.step) : ''}
+        ${open ? `<p class="mdesc full">${esc(m.description)}</p>` + facts([['Reward', esc([m.reward ? fmt(m.reward) + ' Cr' : '', m.rewardText].filter(Boolean).join(' · '))], ['Difficulty', esc(m.level)], ['Time left', m.timeLeft > 0 ? timeStr(m.timeLeft) : ''], ['Where', esc(m.where)], ['For', m.faction === 'player' ? '' : esc(facName(m))]]) + stepList(m.steps ?? [], m.step) : ''}
         <div class="mact">${ans ? `<span class="chip ${ans.cls}">${esc(ans.text)}</span>` : ''}
           ${m.active ? '' : `<button type="button" class="key" data-track="${esc(m.id)}" data-label="${esc(m.name)}" ${isLive() ? '' : 'disabled'}>TRACK</button>`}</div>
       </article>`;
@@ -723,7 +724,7 @@
     const wares = docked?.station ? docked.wares : [];
     const inHold = new Map((hold?.cargo ?? []).map((c) => [c.ware, c.amount]));
     $('dock-title').textContent = docked?.station ? `DOCKED AT ${docked.name}` : 'DOCKED AT';
-    $('dock-note').textContent = docked?.station ? `${docked.code} · ${facName(docked.owner)}` : '';
+    $('dock-note').textContent = docked?.station ? `${docked.code} · ${factionName(docked.owner)}` : '';
     const msg = !docked ? NEED_V8 : !docked.station ? 'Not docked. Land at a station to see what it trades, and buy or sell from here.' : !wares.length ? 'This station has nothing to trade with your ship.' : '';
     const banner = docked?.station ? cmdsBanner() : '';
     $('dock-msg').hidden = !msg && !banner; setHTML($('dock-msg'), banner + msg);

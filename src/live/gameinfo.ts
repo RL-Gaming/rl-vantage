@@ -12,12 +12,16 @@ export interface Mission {
   subtype: string; difficulty: string; timeLeft: number; objective: string; progress: number; progressMax: number; description: string;
   /** v11: the briefing's objective steps, which step you're on (1-based; 0 = not known), difficulty's name, where it points. */
   steps: string[]; step: number; level: string; where: string;
+  /** v12: the faction's display name ('' before v12). */
+  factionName: string;
 }
 export interface MissionOffer {
   id: string; name: string; faction: string; reward: number; rewardText: string; type: string; subtype: string;
   difficulty: string; duration: number; where: string; description: string;
   /** v11: objective steps, difficulty's name, time allowed once accepted (s, -1 = none). */
   steps: string[]; level: string; timeAllowed: number;
+  /** v12: the faction's display name ('' before v12). */
+  factionName: string;
 }
 export interface MissionList { missions: Mission[]; offers: MissionOffer[]; at: number }
 
@@ -34,6 +38,10 @@ export interface CommandLink { ok: boolean; way: string; at: number }
 export interface CommandResult { seq: string; verb: string; result: string; at: number }
 
 const splitSteps = (s: string | undefined) => (s ? s.split('~~').map((x) => x.trim()).filter(Boolean) : []);
+/** A text the game couldn't find shows as "=ReadText1001-4000=" or "ReadText…": drop it. */
+const text = (s: string | undefined) => (!s || /ReadText\d/.test(s) ? '' : s);
+/** "· Sector" or "Station ·" when a part was empty: keep only the parts that are there. */
+const place = (s: string | undefined) => text(s).split(' · ').map((x) => x.trim()).filter(Boolean).join(' · ');
 const num = (s: string | undefined) => { const n = Number(s); return Number.isFinite(n) ? n : 0; };
 
 /** Emits 'missions' (MissionList), 'docked' (Docked), 'hold' (Hold), 'done' (CommandResult) and 'lua' (string[]). */
@@ -50,12 +58,12 @@ export class GameInfoBuilder extends EventEmitter {
       case 'mission':
         this.missions.push({ id: f[0], name: f[1], active: f[2] === '1', faction: f[3], reward: num(f[4]), rewardText: f[5] ?? '', type: f[6] ?? '',
           subtype: f[7] ?? '', difficulty: f[8] ?? '', timeLeft: num(f[9]), objective: f[10] ?? '', progress: num(f[11]), progressMax: num(f[12]), description: f[13] ?? '',
-          steps: splitSteps(f[14]), step: num(f[15]), level: f[16] ?? '', where: f[17] ?? '' });
+          steps: splitSteps(f[14]), step: num(f[15]), level: text(f[16]), where: place(f[17]), factionName: text(f[18]) });
         break;
       case 'offer':
         this.offers.push({ id: f[0], name: f[1], faction: f[2], reward: num(f[3]), rewardText: f[4] ?? '', type: f[5] ?? '', subtype: f[6] ?? '',
-          difficulty: f[7] ?? '', duration: num(f[8]), where: f[9] ?? '', description: f[10] ?? '',
-          steps: splitSteps(f[11]), level: f[12] ?? '', timeAllowed: f[13] === undefined ? -1 : num(f[13]) });
+          difficulty: f[7] ?? '', duration: num(f[8]), where: place(f[9]), description: f[10] ?? '',
+          steps: splitSteps(f[11]), level: text(f[12]), timeAllowed: f[13] === undefined ? -1 : num(f[13]), factionName: text(f[14]) });
         break;
       case 'missionsend':
         this.emit('missions', { missions: this.missions, offers: this.offers, at: l.at } satisfies MissionList);

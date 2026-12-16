@@ -137,13 +137,27 @@ local function stepsText(list)
 end
 local function levelText(difficulty)
 	local ok, text = pcall(function() return ConvertMissionLevelString(difficulty) end)
-	return ok and text or ""
+	if not ok or type(text) ~= "string" or text:find("ReadText", 1, true) then return "" end
+	return text
+end
+-- "a · b" with only the parts that are there.
+local function joinPlace(container, sector)
+	local parts = {}
+	if container and container ~= "" then parts[#parts + 1] = container end
+	if sector and sector ~= "" and sector ~= container then parts[#parts + 1] = sector end
+	return table.concat(parts, " · ")
+end
+-- v12: the faction's name as the game shows it ("hatikvah" -> "Hatikvah's Choice").
+local function factionText(faction)
+	if not faction or faction == "" then return "" end
+	local ok, name = pcall(GetFactionData, faction, "name")
+	return (ok and type(name) == "string") and name or ""
 end
 local function placeText(component)
 	if not component or component == 0 then return "" end
 	local ok, sector, container = pcall(GetComponentData, component, "sector", "containername")
 	if not ok then return "" end
-	return (container or "") .. ((sector and sector ~= "" and sector ~= container) and (" · " .. sector) or "")
+	return joinPlace(container, sector)
 end
 
 local function isActive(id)
@@ -161,7 +175,7 @@ local function sendMissions()
 			local objective, timeout, progressname, cur, max = GetMissionObjective(i)
 			local on = (i == active) or isActive(id)
 			out("mission", tostring(id), name, on and 1 or 0, faction, reward, rewardtext, maintype, subtypename, difficulty, missiontime or -1, objective, cur or 0, max or 0, description,
-				stepsText(steps), activestep or 0, levelText(difficulty), placeText(associated))
+				stepsText(steps), activestep or 0, levelText(difficulty), placeText(associated), factionText(faction))
 			count = count + 1
 		end
 	end
@@ -179,9 +193,9 @@ local function sendMissions()
 			local where = ""
 			if actor then
 				local ok, sector, container = pcall(GetComponentData, actor, "sector", "containername")
-				if ok then where = (container or "") .. ((sector and sector ~= "") and (" · " .. sector) or "") end
+				if ok then where = joinPlace(container, sector) end
 			end
-			out("offer", sid, name, faction, reward, rewardtext, maintype, subtypename, difficulty, offerduration or -1, where, description, stepsText(steps), levelText(difficulty), missiontime or -1)
+			out("offer", sid, name, faction, reward, rewardtext, maintype, subtypename, difficulty, offerduration or -1, where, description, stepsText(steps), levelText(difficulty), missiontime or -1, factionText(faction))
 		end
 	end
 	out("missionsend", count, #offers)

@@ -87,3 +87,17 @@ test('gameinfo: v11 mission steps, difficulty and place; offers too', () => {
   assert.deepEqual([m.steps, m.step, m.level, m.where], [['1. Fly to Hatikvah', '2. Talk to: Reen Omara'], 2, 'Medium', "HAT Wharf · Hatikvah's Choice I"]);
   assert.deepEqual([o.steps.length, o.level, o.timeAllowed], [2, 'Very hard', 3600]);
 });
+
+test('gameinfo: v12 faction names; missing texts and empty place parts are dropped', () => {
+  const b = new GameInfoBuilder();
+  let got: MissionList | null = null;
+  b.on('missions', (m) => { got = m; });
+  for (const l of [
+    "VANTAGE|mission|ID: 9|Acquire Captain|0|player|0||hire|Hire Personnel|0|-1|Acquire|0|0|No info|1. Acquire|1|=ReadText1001-4000=| · Hatikvah's Choice I|",
+    "VANTAGE|offer|1ULL|The Alliance Invitation|alliance|0||plot|Plot|1|0| · Unknown Sector|Our scientists|1. Go|Very Easy|-1|Alliance of the Word",
+    'VANTAGE|missionsend|1|1'
+  ]) b.add(parseLine('[=ERROR=] 1.0 ' + l)!);
+  const m = got!.missions[0], o = got!.offers[0];
+  assert.deepEqual([m.level, m.where, m.factionName], ['', "Hatikvah's Choice I", '']);
+  assert.deepEqual([o.where, o.factionName], ['Unknown Sector', 'Alliance of the Word']);
+});
