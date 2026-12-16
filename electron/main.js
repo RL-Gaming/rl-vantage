@@ -186,11 +186,21 @@ function githubToken() {
   try { return settings.githubToken ? safeStorage.decryptString(Buffer.from(settings.githubToken, 'base64')) : ''; } catch { return ''; }
 }
 
+function releaseRepo() {
+  try {
+    const yml = readFileSync(join(process.resourcesPath, 'app-update.yml'), 'utf8');
+    const get = (k) => new RegExp(`^${k}:\\s*['"]?([^'"\\r\\n]+)`, 'm').exec(yml)?.[1].trim();
+    if (get('owner') && get('repo')) return { owner: get('owner'), repo: get('repo') };
+  } catch { /* not installed, or an older build */ }
+  return [].concat(PKG.build?.publish ?? [])[0];
+}
+
 function checkForUpdates() {
   if (!app.isPackaged) { setUpdate({ state: 'dev' }); return; }
-  // Where releases live: package.json "build.publish" (GitHub owner and repo). With a token, electron-updater reads
-  // the private repository's releases through GitHub's API.
-  const pub = [].concat(PKG.build?.publish ?? [])[0];
+  // Where releases live. electron-builder drops "build" from the packaged package.json, so an installed app reads
+  // resources/app-update.yml, which the installer ships; package.json is the fallback. With a token,
+  // electron-updater reads the private repository's releases through GitHub's API.
+  const pub = releaseRepo();
   if (!pub?.owner || pub.owner === 'SET-ME') { setUpdate({ state: 'error', message: 'No release repository set in this build.' }); return; }
   const token = githubToken();
   autoUpdater.setFeedURL({ provider: 'github', owner: pub.owner, repo: pub.repo, private: Boolean(token), ...(token ? { token } : {}) });

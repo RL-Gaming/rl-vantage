@@ -119,7 +119,8 @@ affiliated with Egosoft.
     Updates; it's stored with Electron's safeStorage and never built into the app.
   - Updates: checks 5 s after start (if on) or on CHECK NOW, downloads in the background, header badge
     "UPDATE x · RESTART" installs and reopens (window place and size, and the tab, are remembered). Otherwise it
-    installs when the app closes. Bump `version` in package.json for every release.
+    installs when the app closes. The installed app finds the repo in `resources/app-update.yml` (electron-builder strips `build`
+    from the packaged package.json; versions up to 0.1.6 missed this and can't update themselves). Bump `version` in package.json for every release.
   - Full screen, frameless (the user's choice): the window fills one screen (`settings.screen`, else the main one).
     Header has minimise and a close ✕ that needs two taps within 3 s.
   - `setFocusable()` on Windows also deactivates the window, which made X4 in exclusive full screen minimise on
