@@ -35,6 +35,16 @@ New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 try {
   $env:GH_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
   if (-not $env:GH_TOKEN) { Write-Host 'No token given.' -ForegroundColor Yellow; exit 1 }
+  # Make the release before the builder uploads: it uploads several files at once, and each upload tries to create
+  # a missing release, so two of them clash (GitHub answers 422) and the build stops before latest.yml goes up.
+  $api = 'https://api.github.com/repos/RL-Gaming/rl-vantage/releases'
+  $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
+  try { Invoke-RestMethod -Uri "$api/tags/v$version" -Headers $headers | Out-Null }
+  catch {
+    $body = @{ tag_name = "v$version"; name = $version; draft = $false; prerelease = $false } | ConvertTo-Json
+    Invoke-RestMethod -Method Post -Uri $api -Headers $headers -Body $body -ContentType 'application/json' | Out-Null
+    Write-Host "Made the GitHub release v$version" -ForegroundColor Cyan
+  }
   $ErrorActionPreference = 'Continue'   # the builder writes progress to stderr; don't stop on that
   npx electron-builder --win --publish always 2>&1 | ForEach-Object { "$_".Replace($env:GH_TOKEN, '***') } | Tee-Object -FilePath $log
   $code = $LASTEXITCODE
