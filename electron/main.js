@@ -30,11 +30,15 @@ if (!app.requestSingleInstanceLock()) app.quit();
 // ---- settings (in the app's own data folder) -------------------------------------------------
 
 const SETTINGS_FILE = join(app.getPath('userData'), 'vantage-settings.json');
-const DEFAULTS = { autoUpdate: true, noFocus: false, mouseBack: true, onTop: true, screen: null, githubToken: null };
+const DEFAULTS = { autoUpdate: true, noFocus: true, mouseBack: true, onTop: true, screen: null, githubToken: null };
 let settings = { ...DEFAULTS };
 try { settings = { ...DEFAULTS, ...JSON.parse(readFileSync(SETTINGS_FILE, 'utf8')) }; } catch { /* first run */ }
 delete settings.keepGameFocus; // 0.1.0 had this on by default, which made the window impossible to drag
 const saveSettings = () => { try { writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2)); } catch { /* read-only disk: keep going */ } };
+// Up to 0.1.14 noFocus was off by default (and saved as off), so a click on the deck took the foreground from X4,
+// which in exclusive full screen then minimised. The window fills its screen now, so there's nothing to drag: turn
+// it on once for everyone; the player can still turn it off in Settings.
+if (!settings.focusV2) { settings.noFocus = true; settings.focusV2 = true; saveSettings(); }
 
 // ---- window -----------------------------------------------------------------------------------
 
@@ -84,6 +88,13 @@ function fill() {
 function applyOnTop() {
   if (win) win.setAlwaysOnTop(Boolean(settings.onTop), 'screen-saver');
 }
+// Windows' taskbar is topmost too, and comes back over the deck when the foreground moves to X4 on another screen.
+// Every 2 s, put the deck back on top of it (no activation, so X4 keeps the foreground).
+setInterval(() => {
+  if (!win || !settings.onTop || !win.isVisible() || win.isMinimized()) return;
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.moveTop();
+}, 2000);
 
 /** Put Vantage on another screen, filling it, and remember that screen. */
 function moveToDisplay(id) {

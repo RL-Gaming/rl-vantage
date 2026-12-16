@@ -35,11 +35,12 @@ public static class VantageKeys {
   [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
 
-  // Mouse back on the game: if the pointer is outside X4's window (e.g. on the deck's screen), put it in the
-  // middle of X4's window. Leaves it alone when it's already over the game.
+  // Mouse back on the game: X4 back in front (restored if full screen minimised it), and if the pointer is outside
+  // X4's window (e.g. on the deck's screen), put it in the middle of X4's window.
   public static string Home() {
     IntPtr h = GameWindow();
     if (h == IntPtr.Zero) return "nogame";
+    Focus();
     RECT r; POINT p;
     if (!GetWindowRect(h, out r) || !GetCursorPos(out p)) return "error rect";
     if (p.x >= r.l && p.x < r.r && p.y >= r.t && p.y < r.b) return "ok";

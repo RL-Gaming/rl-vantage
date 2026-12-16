@@ -135,7 +135,8 @@
         <h3>DON'T TAKE FOCUS FROM X4</h3>
         <div class="set-row"><span class="set-label">Touching the deck leaves X4 in front</span>${onOff('noFocus', s.noFocus)}</div>
         <p class="muted">With this on, your taps work but the deck never becomes the active window, so X4 keeps your keyboard,
-          mouse and sticks. The KEYS tab and this screen switch it off while they're open, so you can type.</p>
+          mouse and sticks, and in exclusive full screen it doesn't minimise. The KEYS tab, this screen and text boxes
+          (search, amounts) take the keyboard only while you type; Enter or Escape hands it back.</p>
       </section>
       <section class="set-card">
         <h3>MOUSE BACK TO THE GAME</h3>

@@ -53,6 +53,26 @@
     renderTab();
   }
 
+  // Text boxes outside KEYS and Settings (mission search, trade filters, amounts): the window takes the keyboard
+  // only while you type in one, then hands it back to X4. Not number spinners' arrows or buttons: those need no keys.
+  const TYPED = 'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]), textarea';
+  const typingHere = (el) => el?.matches?.(TYPED) && !el.closest('#settings') && tab !== 'KEYS';
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest?.(TYPED);
+    if (typingHere(el)) { window.vantageApp?.wantFocus(true); setTimeout(() => el.focus(), 50); }
+  }, true);
+  document.addEventListener('focusout', (e) => {
+    if (!typingHere(e.target)) return;
+    setTimeout(() => {
+      if (typingHere(document.activeElement) || !$('settings').hidden) return;
+      window.vantageApp?.wantFocus(tab === 'KEYS');
+    }, 0);
+  });
+  // Enter or Escape in a text box: done typing, back to the game.
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === 'Escape') && typingHere(e.target)) e.target.blur();
+  });
+
   /** Open the map on a sector, zoomed to a thing in it. */
   function goMap(macro, pos) {
     if (!macro) return;

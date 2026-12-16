@@ -138,9 +138,12 @@ affiliated with Egosoft.
     every tab click: only call it when the value changes. Leaving KEYS/Settings hands focus back to X4
     (`/api/focus-game`). `mouseBack` (default on) moves the pointer back onto X4 after a mouse click on a deck key,
     panel arrow or tab (`/api/mouse-home`), not on MAP or KEYS. Borderless is still the safer X4 mode.
-  - `noFocus` (default **off**: 0.1.0 had it on, and Windows won't let you drag a non-focusable window, so the user
-    lost the window) makes the window non-focusable so touching it leaves X4 in front; KEYS and Settings switch
-    focus back on. Settings → Deck window has a screen picker; a tray icon (drawn in code) shows the window, moves it
+  - `noFocus` makes the window non-focusable so touching it leaves X4 in front; KEYS, Settings and text boxes
+    elsewhere (while typing; Enter/Escape hands back) switch focus on. Default **on** since 0.1.15, turned on once
+    for existing installs (`focusV2`): with it off, clicking the deck minimised X4 in exclusive full screen. (0.1.0
+    had it on when the window was draggable, and Windows won't drag a non-focusable window; the window now fills
+    its screen.) `mouse-home` also brings X4 back to the front, restoring it if minimised. With `onTop`, every 2 s
+    the window re-asserts topmost and `moveTop()`s (no activation), as the taskbar came back over it. Settings → Deck window has a screen picker; a tray icon (drawn in code) shows the window, moves it
     to a screen, or quits; starting Vantage again brings the window back onto a screen.
   - Settings dialog (`ui/settings.js`): Game, Updates, Look and layout, Deck window, Help, About.
   - Look and layout (`ui/look.js`, loaded first; localStorage `vantage.look`): accent colour (the design's eight faction
