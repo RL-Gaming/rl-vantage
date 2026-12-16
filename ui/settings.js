@@ -60,11 +60,11 @@
           and Vantage closes, installs it and opens again where you were. If you don't, it installs the next time you close Vantage.</p>
       </section>
       <section class="set-card">
-        <h3>PRIVATE TEST RELEASES</h3><p class="lbl">${s.hasToken ? 'GITHUB TOKEN SAVED' : 'NO GITHUB TOKEN'}</p>
-        <p class="muted">While Vantage's GitHub repository is private, GitHub only shows its releases with a token. Make a
-          fine-grained token on GitHub for that one repository with Contents: Read-only (add Issues: Read and write to send
-          bug reports from Help), and paste it here. It's kept
-          encrypted for your Windows account and is only ever sent to GitHub, with the update check.</p>
+        <h3>GITHUB TOKEN (OPTIONAL)</h3><p class="lbl">${s.hasToken ? 'GITHUB TOKEN SAVED' : 'NO GITHUB TOKEN'}</p>
+        <p class="muted">Updates need no token. A token only lets Help send bug reports straight from Vantage: make a
+          fine-grained token on GitHub for RL-Gaming/rl-vantage with Issues: Read and write, and paste it here. Without
+          one, OPEN ON GITHUB does the same in your browser. It's kept encrypted for your Windows account and is only
+          ever sent to GitHub.</p>
         <div class="set-row"><input class="search" id="set-token" type="password" autocomplete="off" spellcheck="false" placeholder="${s.hasToken ? 'Paste a new token to replace it' : 'Paste the token'}" aria-label="GitHub token">
           <button type="button" class="key" id="set-token-save">SAVE</button>${s.hasToken ? '<button type="button" class="key" id="set-token-clear">REMOVE</button>' : ''}</div>
         ${tokenNote ? `<p class="lbl ${tokenNote.startsWith('Saved') || tokenNote.startsWith('Removed') ? 'teal' : 'amber'}">${esc(tokenNote)}</p>` : ''}
@@ -286,9 +286,9 @@
       </section>
       <section class="set-card">
         <h3>WHAT GOES ONLINE</h3>
-        <p class="muted">Only the update check: a request to GitHub for the newest release (with your token while the
-          repository is private). Your saves, keys and game data stay on this PC, and the deck's own server only answers
-          this PC. Turn the check off in Updates to keep Vantage fully offline.</p>
+        <p class="muted">Only the update check (a request to GitHub for the newest release) and bug reports you choose to
+          send. Your saves, keys and game data stay on this PC, and the deck's own server only answers this PC. Turn the
+          check off in Updates to keep Vantage fully offline.</p>
       </section>`;
   }
 

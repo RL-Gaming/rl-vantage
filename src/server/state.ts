@@ -194,7 +194,8 @@ export class DeckState extends EventEmitter {
         if (this.demo?.running) this.stopDemo(); // the game is back: real data from now on
         builder.add(l);
       });
-      this.tail.on('missing', () => this.setLive('missing'));
+      // No log (no -logfile launch option yet): say so, but not over the demo, which keeps playing.
+      this.tail.on('missing', () => { if (!this.demo?.running) this.setLive('missing'); });
       this.tail.on('reset', () => this.setLive('waiting'));
       this.tail.start();
       if (this.status.live === 'missing') this.setLive('waiting');
@@ -218,7 +219,12 @@ export class DeckState extends EventEmitter {
       this.fleet = f;
       this.emit('fleet', f);
     });
-    demo.on('line', (l) => builder.add(l));
+    // The recording also has missions, a docked station and the hold, so MISSIONS and STATION show something too.
+    const info = new GameInfoBuilder();
+    info.on('missions', (m: MissionList) => { if (demo.running) { this.missions = m; this.emit('missions', m); } });
+    info.on('docked', (d: Docked) => { if (demo.running) { this.docked = d; this.emit('docked', d); } });
+    info.on('hold', (h: Hold) => { if (demo.running) { this.hold = h; this.emit('hold', h); } });
+    demo.on('line', (l) => { builder.add(l); info.add(l); });
     this.demo = demo;
     const started = Date.now();
     this.demoTimer = setInterval(() => {
@@ -238,6 +244,10 @@ export class DeckState extends EventEmitter {
       this.setLive('waiting');
       this.emit('live', null);
       this.emit('fleet', null);
+      this.missions = this.docked = this.hold = null;
+      this.emit('missions', null);
+      this.emit('docked', null);
+      this.emit('hold', null);
     }
   }
 

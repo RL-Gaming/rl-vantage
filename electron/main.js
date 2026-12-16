@@ -4,8 +4,8 @@
 //   unplugged). The close button in the deck's header needs two taps. The deck page remembers its own tab.
 // - Updates itself from the project's GitHub Releases (electron-updater). The only thing that goes online is that
 //   check: a request for the newest release. It can be turned off in Settings. Nothing about you is sent.
-//   While the repo is private, GitHub needs a read-only token to show its releases: the player pastes one into
-//   Settings, and it's kept encrypted for their Windows account (safeStorage), never built into the app.
+//   The repo is public, so updates need no token. An optional token (for posting bug reports) is pasted into
+//   Settings and kept encrypted for the player's Windows account (safeStorage), never built into the app.
 // - "Don't take focus from X4" (off by default): the window then can't take focus, so touching it leaves X4 in front.
 //   Windows won't let you drag such a window, so Settings has a screen picker, and the tray icon can always show it,
 //   move it to a screen or quit. The KEYS tab and Settings turn focus back on while open.

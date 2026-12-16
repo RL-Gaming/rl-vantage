@@ -662,7 +662,7 @@
   const SAYS = { ok: 'DONE', gone: 'OFFER GONE', noactor: 'CAN\'T ACCEPT HERE', notdocked: 'NOT DOCKED', noship: 'NOT IN A SHIP', noamount: 'NO AMOUNT', unknown: 'NOT KNOWN' };
   const timeStr = (s) => !(s > 0) ? '' : s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}m` : `${Math.floor(s / 60)}m ${String(Math.floor(s % 60)).padStart(2, '0')}s`;
   // v12 sends the game's own faction name; before that, the save's (or the id).
-  const facName = (x) => x.factionName || factionName(x.faction);
+  const facName = (x) => (x.faction === 'player' ? '' : x.factionName || factionName(x.faction));
 
   // Vantage Link v10 says whether it can read the deck's commands. X4's Protected UI Mode (on by default) stops it.
   let cmds = null;
@@ -710,10 +710,10 @@
       const ans = answers.get(m.id), open = openCards.has(m.id);
       return `<article class="mcard${m.active ? ' on' : ''}${open ? ' open' : ''}" data-card="${esc(m.id)}">
         <div class="mtop"><b>${caret(m.id)}${esc(m.name)}</b>${m.active ? '<span class="chip teal">ACTIVE</span>' : ''}</div>
-        <div class="sub">${esc(facName(m))} · ${esc(m.subtype || m.type)}${m.reward ? ' · ' + fmt(m.reward) + ' Cr' : ''}${m.timeLeft > 0 ? ' · <span class="amber">' + timeStr(m.timeLeft) + ' left</span>' : ''}</div>
+        <div class="sub">${[facName(m), m.subtype || m.type].filter(Boolean).map(esc).join(' · ')}${m.reward ? ' · ' + fmt(m.reward) + ' Cr' : ''}${m.timeLeft > 0 ? ' · <span class="amber">' + timeStr(m.timeLeft) + ' left</span>' : ''}</div>
         ${m.objective ? `<p class="mobj">▸ ${esc(m.objective)}${m.progressMax > 0 ? ` <span class="n">${m.progress}/${m.progressMax}</span>` : ''}</p>` : ''}
         ${m.progressMax > 0 ? `<div class="mbar"><i style="width:${Math.min(100, m.progress / m.progressMax * 100)}%"></i></div>` : ''}
-        ${open ? `<p class="mdesc full">${esc(m.description)}</p>` + facts([['Reward', esc([m.reward ? fmt(m.reward) + ' Cr' : '', m.rewardText].filter(Boolean).join(' · '))], ['Difficulty', esc(m.level)], ['Time left', m.timeLeft > 0 ? timeStr(m.timeLeft) : ''], ['Where', esc(m.where)], ['For', m.faction === 'player' ? '' : esc(facName(m))]]) + stepList(m.steps ?? [], m.step) : ''}
+        ${open ? `<p class="mdesc full">${esc(m.description)}</p>` + facts([['Reward', esc([m.reward ? fmt(m.reward) + ' Cr' : '', m.rewardText].filter(Boolean).join(' · '))], ['Difficulty', esc(m.level)], ['Time left', m.timeLeft > 0 ? timeStr(m.timeLeft) : ''], ['Where', esc(m.where)], ['For', esc(facName(m))]]) + stepList(m.steps ?? [], m.step) : ''}
         <div class="mact">${ans ? `<span class="chip ${ans.cls}">${esc(ans.text)}</span>` : ''}
           ${m.active ? '' : `<button type="button" class="key" data-track="${esc(m.id)}" data-label="${esc(m.name)}" ${isLive() ? '' : 'disabled'}>TRACK</button>`}</div>
       </article>`;

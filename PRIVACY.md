@@ -13,7 +13,11 @@ that ever go online.
 - **The game's own files** in your X4 install: names, the galaxy map, and ship and station models for the
   3D view. These are read while Vantage runs and never copied out of your computer or shipped with Vantage.
 - **X4's log file** (`debuglog.txt`), if you start X4 with `-logfile debuglog.txt` and install the Vantage
-  Link game extension. That's how live data (your ship, nearby ships) reaches the deck.
+  Link game extension. That's how live data (your ship, nearby ships, missions, the station you're docked at,
+  your hold) reaches the deck.
+- **Commands you send.** When you press ACCEPT, TRACK, BUY or SELL, Vantage writes that one command to
+  `extensions\vantage_link\inbox.txt` (and `inbox.lua`) in your X4 folder for Vantage Link to carry out,
+  and clears it once the game answers.
 - **Your key bindings** (`inputmap.xml`), to show them, press them for you and change them when you ask.
 
 All of this stays on your computer. Vantage's built-in server only answers your own computer

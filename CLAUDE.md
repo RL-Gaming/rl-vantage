@@ -155,8 +155,10 @@ affiliated with Egosoft.
   `build.files`). `src/live/demo.ts` plays it at the recorded pace in a loop through its own `SnapshotBuilder`;
   `DeckState` starts it after 8 s with no game lines (5 min once the game has sent some, so a pause doesn't bring it
   back), status `live: 'demo'` (badge LIVE · DEMO), and stops it on the first real line. Choice `demo` in
-  `vantage-game.json` (Settings → Game). The page tours the tabs (not KEYS) every 12 s after a minute untouched;
-  localStorage `vantage.tour`. Screenshots for the README are in `docs/screenshots/` (1920×1080, taken from the demo).
+  `vantage-game.json` (Settings → Game). Every third tick of the demo also carries a block of mission, offer, docked,
+  ware and hold lines (from a later session; the demo's own `GameInfoBuilder` feeds MISSIONS and STATION). With no
+  log file at all, the deck keeps the demo badge instead of switching to `missing`. The page tours the tabs (not KEYS) every 12 s after a minute untouched;
+  localStorage `vantage.tour`. Screenshots for the README are in `docs/screenshots/` (1920×1080, taken from the demo with save_005 in a scratch profile, by an offscreen Electron window).
 - **Demo hand-over** (2026-12-16): the demo stops the moment X4 starts (a fresh log) or logs `Loading saved game '<name>'`,
   and the deck then reads that save (until a newer save is written) instead of only the newest file (`gameSave` in
   `DeckState`; at start, the log so far is scanned with `lastLoadedSave`).
@@ -197,7 +199,7 @@ affiliated with Egosoft.
   `none` clears), and sends each mission's briefing steps (`GetMissionDetails` returns 12/13: objectives with
   .step/.text, current step), difficulty's name (`ConvertMissionLevelString`) and place (return 21, associated
   component); offers send steps, difficulty name and time allowed. Mission cards open with a tap; TRACK on your
-  missions. Unchecked in game: track, steps, place. v12: offers and missions also send the faction's name (`GetFactionData(f, "name")`); texts the game can't find ("=ReadText1001-4000=") and empty place parts are dropped.
+  missions. Seen in game: `VANTAGE|cmds|ok|loadfile`, so loadfile reads the inbox. Unchecked in game: track, steps, place. v12: offers and missions also send the faction's name (`GetFactionData(f, "name")`); texts the game can't find ("=ReadText1001-4000=") and empty place parts are dropped.
 - **Dropdowns without focus**: a non-focusable window can't open native `<select>` popups, so outside KEYS and
   Settings tapping one opens the deck's own `.pick-menu` list (ui/tabs.js). STATION shows one row per ware, like
   the game's trade screen (ship, sell offer, stock, BUY, buy offer, wants, SELL).

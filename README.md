@@ -9,27 +9,63 @@ to the game.
 
 ## What it does
 
-- **Cockpit**: panels you flip through (ship, radar, enemies, ships near you, fleet danger, event log) and
-  touch keys that press your own X4 key bindings: flight modes, boost, targets, weapon groups, docking,
-  menus, quicksave.
-- **Map**: the galaxy by owner, your ships and stations, enemies near them, and a 3D sector view with
-  holograms built from your own copy of the game.
-- **Fleet, Empire, Trade, Factions**: your ships and stations, the best trade runs from your save, and
-  your standings.
-- **Keys**: every X4 binding (keyboard, sticks, pads and mouse), searchable, and changeable while the game is
-  closed (backed up first).
-- **Missions**: mission offers you can accept from the deck, and your missions with objectives and time left.
-- **Station**: when you're docked, what the station sells and buys, with BUY and SELL; your hold and inventory.
-- **Look and layout**: accent colours named after X4's factions, size, and which tabs, panels and key banks show.
-- **Demo**: while X4 isn't running, the deck plays about six minutes of recorded flying (badge **LIVE · DEMO**)
-  and, left alone, shows each tab in turn. It stops the moment the game sends live data. Turn it off in
-  Settings → Game.
+**Cockpit**
+- Three panels side by side, each flipped with ‹ ›: your **ship** (speed, shield, hull, cargo), a **radar** at
+  10/25/50 km, the nearest **enemies**, other ships **near you**, **fleet** danger and an **event log**.
+- Banks of **touch keys** that press your own X4 key bindings: flight modes, boost, targets, weapon groups,
+  docking, menus, quicksave. Hold keys stay down while touched; quickload needs a one-second hold.
+
+**Map**
+- **Galaxy**: every sector coloured by owner, gates and highways, your ships and stations, and red rings
+  where enemies are near your things.
+- **Sector**: stations (defence platforms included), gates you can tap to go through, your ships, and
+  every ship nearby coloured **friend, neutral or enemy** by your standings, with 10/25/50 km rings.
+- **3D**: the same sector in 3D you can orbit, pinch and pan with a finger, with **holograms** of ships and
+  stations built from your own copy of the game. Ships glide between updates; it follows your ship.
+
+**Fleet and Empire**
+- Every ship you own: what it's doing, where, cargo, live hull and shield, and whether enemies are close.
+- Your stations: modules by kind, storage, and enemies within 50 km.
+
+**Trade**
+- The best buy-low, sell-high runs from the trade offers in your save, with jumps, profit and filters
+  (max jumps, near me, enemy stations, ware).
+
+**Missions**
+- Mission offers where you are, with **ACCEPT** right on the deck.
+- Your missions: tap one to open the full briefing, reward, difficulty, time left, where it points and each
+  objective step. **TRACK** makes any of them your active mission.
+
+**Station**
+- Docked at a station? See what it sells and buys, like the game's own trade screen, and **BUY** or **SELL**
+  from the deck. Your hold and spacesuit inventory are listed beside it.
+
+**Factions**
+- Your standing with every faction.
+
+**Keys**
+- Every X4 binding, for keyboard, sticks, pads and mouse, searchable by action or key, with clashes flagged.
+- Change them while X4 is closed: press the key, push the stick or move the axis you want. Your file is
+  backed up before every change.
+- Your controllers are listed with live axes, hat and buttons.
+
+**Settings**
+- Finds X4, your profile and saves by itself; you can pick a folder, a profile or a save yourself.
+- **Look and layout**: accent colours named after X4's factions (plus Xenon red, Kha'ak pink and more), size,
+  and which tabs, panels and key banks show.
+- **Deck window**: which screen, stay on top, and leave X4 in front when you touch the deck.
+- Updates itself, and has a bug report form in Help.
+
+**Demo**
+- While X4 isn't running, the deck plays a recorded session (badge **LIVE · DEMO**) and, left alone, shows
+  each tab in turn. It stops the moment the game sends live data. Turn it off in Settings → Game.
 
 ## Screenshots
 
 | | |
 |---|---|
 | ![Cockpit](docs/screenshots/cockpit.png) **Cockpit** | ![3D sector map](docs/screenshots/map-3d.png) **Map, 3D sector** |
+| ![Missions](docs/screenshots/missions.png) **Missions** | ![Station](docs/screenshots/station.png) **Station** |
 | ![Galaxy map](docs/screenshots/map-galaxy.png) **Map, galaxy** | ![Sector map](docs/screenshots/map-sector.png) **Map, sector** |
 | ![Trade](docs/screenshots/trade.png) **Trade** | ![Factions](docs/screenshots/factions.png) **Factions** |
 | ![Fleet](docs/screenshots/fleet.png) **Fleet** | ![Empire](docs/screenshots/empire.png) **Empire** |
@@ -41,10 +77,13 @@ Get the newest `Vantage-Setup-<version>.exe` from
 [Releases](https://github.com/RL-Gaming/rl-vantage/releases). Vantage updates itself after that.
 Windows may warn about an unknown publisher the first time: choose **More info → Run anyway**.
 
-For live data (your ship, nearby enemies), Vantage installs its small **Vantage Link** game extension,
-and X4 needs the Steam launch option `-logfile debuglog.txt`. Saves work without either.
+Saves work with nothing else. For live data (your ship, nearby ships, missions, docking, your hold) and for
+the ACCEPT, TRACK, BUY and SELL buttons, Vantage installs its small **Vantage Link** game extension
+(Settings → Game), and X4 needs the Steam launch option `-logfile debuglog.txt`. If X4's Protected UI Mode
+stops the buttons, the deck says how to allow them.
 
-Run X4 in **borderless** mode for the touch keys: full screen X4 minimises when another window is clicked.
+Borderless X4 is the safest with a touch screen. In exclusive full screen, leave **Touching the deck leaves X4 in front**
+on (Settings → Deck window, on by default), so touching the deck doesn't minimise the game.
 
 ## Privacy
 

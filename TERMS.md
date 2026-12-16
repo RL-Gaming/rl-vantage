@@ -13,7 +13,8 @@ By installing or using Vantage you agree to these terms, to the [licence](LICENS
 
 3. **Your game.** Vantage reads your saves and game files but never changes them. When you ask it to, it
    presses keys in X4 for you and changes your key bindings (backing them up first). The optional Vantage
-   Link extension adds a small script to the game that writes live data to X4's log. Using mods and
+   Link extension adds a small script to the game that writes live data to X4's log, and carries out the
+   mission and trade commands you send from the deck (ACCEPT, TRACK, BUY, SELL). Using mods and
    extensions can affect your game; you do so at your own risk. Back up saves you care about.
 
 4. **Keys pressed for you.** The deck sends ordinary keyboard input to the X4 window, the same as if you
