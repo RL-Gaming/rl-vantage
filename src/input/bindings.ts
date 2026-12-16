@@ -63,6 +63,9 @@ export class KeyBindings {
     return mode === 'down' ? this.presser.hold(`${kind}|${id}`, chord) : this.presser.tap(chord);
   }
 
+  focusGame(): Promise<PressResult> { return this.presser.focusGame(); }
+  mouseHome(): Promise<PressResult> { return this.presser.mouseHome(); }
+
   private async backup(): Promise<void> {
     await mkdir(this.backupDir, { recursive: true });
     // The very first backup is kept for good: the bindings as Vantage found them.

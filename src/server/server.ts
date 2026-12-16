@@ -78,6 +78,8 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
         if (!ownPage(req, port)) return json(res, { result: 'forbidden' }, 403);
         if (!state.keys) return json(res, { result: 'noprofile' }, 404);
         const b = await readBody(req);
+        if (url.pathname === '/api/focus-game') return json(res, { result: await state.keys.focusGame() });
+        if (url.pathname === '/api/mouse-home') return json(res, { result: await state.keys.mouseHome() });
         const kind = String(b.kind ?? ''), id = String(b.id ?? '');
         if (url.pathname === '/api/press') {
           const mode = b.mode === 'down' || b.mode === 'up' ? b.mode : 'tap';

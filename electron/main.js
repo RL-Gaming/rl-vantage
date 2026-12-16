@@ -1,7 +1,7 @@
 // Vantage desktop app: runs the deck server inside the app and shows the deck in its own window.
 //
-// - Reopens where you left it: the window's place and size are kept in the app's data folder, and the deck page
-//   remembers its own tab.
+// - Full screen, no window frame: the deck fills one screen (the one you last put it on; the main one if that's
+//   unplugged). The close button in the deck's header needs two taps. The deck page remembers its own tab.
 // - Updates itself from the project's GitHub Releases (electron-updater). The only thing that goes online is that
 //   check: a request for the newest release. It can be turned off in Settings. Nothing about you is sent.
 //   While the repo is private, GitHub needs a read-only token to show its releases: the player pastes one into
@@ -29,7 +29,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 // ---- settings (in the app's own data folder) -------------------------------------------------
 
 const SETTINGS_FILE = join(app.getPath('userData'), 'vantage-settings.json');
-const DEFAULTS = { autoUpdate: true, noFocus: false, bounds: null, maximized: false, githubToken: null };
+const DEFAULTS = { autoUpdate: true, noFocus: false, mouseBack: true, screen: null, githubToken: null };
 let settings = { ...DEFAULTS };
 try { settings = { ...DEFAULTS, ...JSON.parse(readFileSync(SETTINGS_FILE, 'utf8')) }; } catch { /* first run */ }
 delete settings.keepGameFocus; // 0.1.0 had this on by default, which made the window impossible to drag
@@ -40,54 +40,63 @@ const saveSettings = () => { try { writeFileSync(SETTINGS_FILE, JSON.stringify(s
 let win = null;
 /** Focus wanted by the page (KEYS tab, Settings), on top of the noFocus setting. */
 let pageWantsFocus = false;
-const applyFocusable = () => win?.setFocusable(!settings.noFocus || pageWantsFocus);
-
-/** Saved bounds, if they still fit on a screen that's plugged in. */
-function savedBounds() {
-  const b = settings.bounds;
-  if (!b) return null;
-  const onScreen = screen.getAllDisplays().some((d) => {
-    const a = d.workArea;
-    return b.x < a.x + a.width - 100 && b.x + b.width > a.x + 100 && b.y >= a.y - 20 && b.y < a.y + a.height - 100;
-  });
-  return onScreen ? b : null;
+// Only when it changes: on Windows, Electron's setFocusable() also deactivates the window, which hands the
+// foreground to some other window, and X4 in full screen minimises when it loses the foreground.
+let focusable = null;
+function applyFocusable() {
+  if (!win) return;
+  const want = !settings.noFocus || pageWantsFocus;
+  if (want === focusable) return;
+  const wasFocusable = focusable;
+  focusable = want;
+  win.setFocusable(want);
+  // Done typing (KEYS tab, Settings): give the game back its keyboard and mouse.
+  if (!want && wasFocusable) void focusGame();
+}
+function focusGame() {
+  return fetch(`${DECK_URL}api/focus-game`, { method: 'POST', headers: { 'content-type': 'application/json', origin: DECK_URL.slice(0, -1) }, body: '{}' }).catch(() => null);
 }
 
-/** The screens, for the picker: which one the window is on, and which is the main one. */
+/** The screen Vantage goes on: the one it was last put on, if it's plugged in; otherwise the main one. */
+function targetDisplay() {
+  return screen.getAllDisplays().find((d) => d.id === settings.screen) ?? screen.getPrimaryDisplay();
+}
+
+/** The screens, for the picker: which one Vantage is on, and which is the main one. */
 function displays() {
-  const here = win ? screen.getDisplayMatching(win.getBounds()).id : null;
+  const here = targetDisplay().id;
   const primary = screen.getPrimaryDisplay().id;
   return screen.getAllDisplays()
     .sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y)
     .map((d, i) => ({ id: d.id, n: i + 1, width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor), primary: d.id === primary, current: d.id === here }));
 }
 
-/** Put the window on a screen, filling it (maximised), and bring it forward. */
-function moveToDisplay(id) {
-  const d = screen.getAllDisplays().find((x) => x.id === id) ?? screen.getPrimaryDisplay();
+/** Fill the whole of Vantage's screen (taskbar included, like a full-screen game). */
+function fill() {
   if (!win) return;
-  if (win.isMaximized()) win.unmaximize();
   if (win.isMinimized()) win.restore();
-  const a = d.workArea;
-  win.setBounds({ x: a.x + 40, y: a.y + 40, width: Math.max(1024, a.width - 80), height: Math.max(640, a.height - 80) });
-  win.maximize();
-  bringBack();
+  win.setBounds(targetDisplay().bounds);
 }
 
-/** Show the window wherever it went: restore it, put it on a screen if it's off them all, and bring it to the front. */
+/** Put Vantage on another screen, filling it, and remember that screen. */
+function moveToDisplay(id) {
+  if (!screen.getAllDisplays().some((d) => d.id === id)) return;
+  settings.screen = id;
+  saveSettings();
+  fill();
+  bringBack();
+  buildTray();
+}
+
+/** Show the window wherever it went: restore it onto its screen and bring it to the front. */
 function bringBack() {
   if (!win) return createWindow();
   win.setFocusable(true); // a window that can't take focus can't be brought forward either
-  if (win.isMinimized()) win.restore();
-  const b = win.getBounds();
-  const visible = screen.getAllDisplays().some((d) => {
-    const a = d.workArea;
-    return b.x < a.x + a.width - 100 && b.x + b.width > a.x + 100 && b.y < a.y + a.height - 100 && b.y + b.height > a.y + 50;
-  });
-  if (!visible) { const a = screen.getPrimaryDisplay().workArea; win.setBounds({ x: a.x, y: a.y, width: Math.min(1920, a.width), height: Math.min(1080, a.height) }); }
+  fill();
   win.show();
   win.moveTop();
   win.focus();
+  focusable = true;
   setTimeout(applyFocusable, 300);
 }
 
@@ -130,32 +139,21 @@ function buildTray() {
 }
 
 function createWindow() {
-  const b = savedBounds();
   win = new BrowserWindow({
-    ...(b ?? { width: 1920, height: 1080 }),
-    minWidth: 1024, minHeight: 640,
+    ...targetDisplay().bounds,
+    frame: false,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
     backgroundColor: '#0B0F14',
     title: 'Vantage',
-    autoHideMenuBar: true,
     show: false,
     webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, sandbox: true }
   });
-  if (settings.maximized) win.maximize();
   applyFocusable();
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => { fill(); win.show(); });
   void win.loadURL(DECK_URL);
-
-  const remember = () => {
-    if (!win || win.isMinimized()) return;
-    settings.maximized = win.isMaximized();
-    if (!settings.maximized) settings.bounds = win.getBounds();
-    saveSettings();
-  };
-  win.on('resize', remember);
-  win.on('move', remember);
-  win.on('close', remember);
-  win.on('closed', () => { win = null; });
-  win.on('move', () => buildTray()); // keep the tray's "which screen" tick right
+  win.on('closed', () => { win = null; focusable = null; });
 
   // Links to the web (help pages, the release page) open in the normal browser, never inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -200,7 +198,7 @@ function checkForUpdates() {
 
 // ---- page bridge ------------------------------------------------------------------------------
 
-const pageSettings = () => ({ autoUpdate: settings.autoUpdate, noFocus: settings.noFocus, hasToken: Boolean(settings.githubToken) });
+const pageSettings = () => ({ autoUpdate: settings.autoUpdate, noFocus: settings.noFocus, mouseBack: settings.mouseBack, hasToken: Boolean(settings.githubToken) });
 ipcMain.handle('vantage:info', () => ({ version: app.getVersion(), packaged: app.isPackaged, settings: pageSettings(), update }));
 // The token goes one way only: the page can set or clear it, never read it back.
 ipcMain.handle('vantage:setToken', (_e, token) => {
@@ -212,7 +210,7 @@ ipcMain.handle('vantage:setToken', (_e, token) => {
   return { ok: true, settings: pageSettings() };
 });
 ipcMain.handle('vantage:set', (_e, key, value) => {
-  if (key === 'autoUpdate' || key === 'noFocus') {
+  if (key === 'autoUpdate' || key === 'noFocus' || key === 'mouseBack') {
     settings[key] = Boolean(value);
     saveSettings();
     applyFocusable();
@@ -220,6 +218,8 @@ ipcMain.handle('vantage:set', (_e, key, value) => {
   return pageSettings();
 });
 ipcMain.handle('vantage:displays', () => displays());
+ipcMain.handle('vantage:quit', () => { setImmediate(() => app.quit()); });
+ipcMain.handle('vantage:minimize', () => win?.minimize());
 ipcMain.handle('vantage:moveTo', (_e, id) => { moveToDisplay(Number(id)); return displays(); });
 ipcMain.handle('vantage:check', () => { checkForUpdates(); return update; });
 // Install now: close, run the installer quietly, and start again (the window and tab come back as they were).
@@ -243,7 +243,8 @@ app.whenReady().then(async () => {
   createWindow();
   buildTray();
   screen.on('display-added', buildTray);
-  screen.on('display-removed', () => { buildTray(); if (win) bringBack(); });
+  screen.on('display-removed', () => { buildTray(); fill(); });
+  screen.on('display-metrics-changed', () => fill());
   if (settings.autoUpdate) setTimeout(checkForUpdates, 5000);
 });
 

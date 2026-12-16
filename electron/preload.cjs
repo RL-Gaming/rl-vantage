@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('vantageApp', {
   setToken: (token) => ipcRenderer.invoke('vantage:setToken', token),
   displays: () => ipcRenderer.invoke('vantage:displays'),
   moveTo: (id) => ipcRenderer.invoke('vantage:moveTo', id),
+  quit: () => ipcRenderer.invoke('vantage:quit'),
+  minimize: () => ipcRenderer.invoke('vantage:minimize'),
   checkForUpdates: () => ipcRenderer.invoke('vantage:check'),
   installUpdate: () => ipcRenderer.invoke('vantage:install'),
   wantFocus: (want) => ipcRenderer.send('vantage:wantFocus', Boolean(want)),

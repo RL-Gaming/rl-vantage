@@ -110,6 +110,12 @@ affiliated with Egosoft.
   - Updates: checks 5 s after start (if on) or on CHECK NOW, downloads in the background, header badge
     "UPDATE x · RESTART" installs and reopens (window place and size, and the tab, are remembered). Otherwise it
     installs when the app closes. Bump `version` in package.json for every release.
+  - Full screen, frameless (the user's choice): the window fills one screen (`settings.screen`, else the main one).
+    Header has minimise and a close ✕ that needs two taps within 3 s.
+  - `setFocusable()` on Windows also deactivates the window, which made X4 in exclusive full screen minimise on
+    every tab click: only call it when the value changes. Leaving KEYS/Settings hands focus back to X4
+    (`/api/focus-game`). `mouseBack` (default on) moves the pointer back onto X4 after a mouse click on a deck key,
+    panel arrow or tab (`/api/mouse-home`), not on MAP or KEYS. Borderless is still the safer X4 mode.
   - `noFocus` (default **off**: 0.1.0 had it on, and Windows won't let you drag a non-focusable window, so the user
     lost the window) makes the window non-focusable so touching it leaves X4 in front; KEYS and Settings switch
     focus back on. Settings → Deck window has a screen picker; a tray icon (drawn in code) shows the window, moves it

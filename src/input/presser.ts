@@ -29,6 +29,23 @@ public static class VantageKeys {
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
   [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
   [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int l; public int t; public int r; public int b; }
+  [StructLayout(LayoutKind.Sequential)] struct POINT { public int x; public int y; }
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+
+  // Mouse back on the game: if the pointer is outside X4's window (e.g. on the deck's screen), put it in the
+  // middle of X4's window. Leaves it alone when it's already over the game.
+  public static string Home() {
+    IntPtr h = GameWindow();
+    if (h == IntPtr.Zero) return "nogame";
+    RECT r; POINT p;
+    if (!GetWindowRect(h, out r) || !GetCursorPos(out p)) return "error rect";
+    if (p.x >= r.l && p.x < r.r && p.y >= r.t && p.y < r.b) return "ok";
+    SetCursorPos((r.l + r.r) / 2, (r.t + r.b) / 2);
+    return "ok";
+  }
 
   public static string Key(ushort scan, bool ext, bool up) {
     var i = new INPUT[1];
@@ -71,6 +88,7 @@ while ($true) {
   try {
     switch ($p[0]) {
       'focus' { $r = [VantageKeys]::Focus() }
+      'home'  { $r = [VantageKeys]::Home() }
       'down'  { $r = [VantageKeys]::Key([uint16]$p[1], $p[2] -eq '1', $false); $held[$p[1] + ' ' + $p[2]] = $true }
       'up'    { $r = [VantageKeys]::Key([uint16]$p[1], $p[2] -eq '1', $true); $held.Remove($p[1] + ' ' + $p[2]) }
       default { $r = 'error unknown' }
@@ -187,6 +205,18 @@ export class KeyPresser {
       this.held.delete(id);
       return this.keys(h.chord, true);
     });
+  }
+
+  /** Bring X4 to the front (e.g. after typing in the deck's KEYS tab). */
+  focusGame(): Promise<PressResult> {
+    if (process.platform !== 'win32') return Promise.resolve('unsupported');
+    return this.serial(() => this.focus());
+  }
+
+  /** Put the mouse pointer back over X4's window if it's elsewhere (on the deck's screen). */
+  mouseHome(): Promise<PressResult> {
+    if (process.platform !== 'win32') return Promise.resolve('unsupported');
+    return this.serial(async () => (await this.send('home')) as PressResult);
   }
 
   async stop(): Promise<void> {

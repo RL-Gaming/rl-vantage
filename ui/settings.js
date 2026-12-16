@@ -80,20 +80,25 @@
     return `<section class="set-card">
         <h3>WHICH SCREEN</h3>
         <div class="screens">${list || '<span class="muted">Finding your screens…</span>'}</div>
-        <p class="muted">Tap a screen to move Vantage there, filling it. You can also drag the window by its title bar, and
-          the Vantage icon by the clock (system tray) can always show it, move it to a screen, or quit.</p>
+        <p class="muted">Vantage fills the whole of one screen. Tap another screen to move it there. The Vantage icon by the
+          clock (system tray) can also show it, move it to a screen, or quit.</p>
       </section>
       <section class="set-card">
         <h3>DON'T TAKE FOCUS FROM X4</h3>
         <div class="set-row"><span class="set-label">Touching the deck leaves X4 in front</span>${onOff('noFocus', s.noFocus)}</div>
         <p class="muted">With this on, your taps work but the deck never becomes the active window, so X4 keeps your keyboard,
-          mouse and sticks. Windows then won't let you drag it: put it on its screen first, using the buttons above.
-          The KEYS tab and this screen switch it off while they're open, so you can type.</p>
+          mouse and sticks. The KEYS tab and this screen switch it off while they're open, so you can type.</p>
+      </section>
+      <section class="set-card">
+        <h3>MOUSE BACK TO THE GAME</h3>
+        <div class="set-row"><span class="set-label">After you click a deck key or tab, put the mouse back on X4</span>${onOff('mouseBack', s.mouseBack)}</div>
+        <p class="muted">Clicking the deck with a mouse leaves the pointer on the deck's screen. With this on, Vantage moves it
+          back to the middle of X4's window straight after the click. Not on the MAP, KEYS or this screen, where you need it.</p>
       </section>
       <section class="set-card">
         <h3>WHERE IT OPENS</h3>
-        <p class="muted">Vantage opens on the screen, in the place and at the size you left it, on the tab you were on. If that
-          screen isn't plugged in, it opens on the main one.</p>
+        <p class="muted">Vantage opens full screen on the screen you last chose, on the tab you were on. If that screen isn't
+          plugged in, it opens on the main one. Close it with the ✕ at the top right: tap it twice.</p>
       </section>`;
   }
 
@@ -158,6 +163,30 @@
     if (e.target.closest('#set-token-clear') && app) { info.settings = (await app.setToken('')).settings; tokenNote = 'Removed.'; return render(); }
   });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('settings').hidden) close(); });
+
+  // Mouse back to the game after a mouse click on a deck key, a panel arrow or a tab (not touch: a finger leaves no
+  // pointer behind; not the MAP or KEYS tabs, where you keep using the mouse).
+  document.addEventListener('pointerup', (e) => {
+    if (!app || !info?.settings?.mouseBack || e.pointerType !== 'mouse' || !$('settings').hidden) return;
+    const hit = e.target.closest?.('.deck-key, .mfd-nav, .tab, .seg-b');
+    if (!hit) return;
+    const tabName = hit.classList.contains('tab') ? hit.dataset.tab : localStorage.getItem('vantage.tab');
+    if (tabName === 'MAP' || tabName === 'KEYS') return;
+    setTimeout(() => { void fetch('/api/mouse-home', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null); }, 150);
+  }, true);
+
+  // ---- minimise and close (desktop app only) -----------------------------------------------------
+  // Close needs two taps within 3 s, so a stray touch can't shut the deck mid-fight.
+
+  let closeArmed = null;
+  $('btn-close').addEventListener('click', () => {
+    const b = $('btn-close');
+    if (closeArmed) { clearTimeout(closeArmed); void app?.quit(); return; }
+    b.classList.add('armed');
+    closeArmed = setTimeout(() => { closeArmed = null; b.classList.remove('armed'); }, 3000);
+  });
+  $('btn-min').addEventListener('click', () => void app?.minimize());
+  if (app) for (const el of document.querySelectorAll('.app-only')) el.hidden = false;
 
   // ---- start ----------------------------------------------------------------------------------
 

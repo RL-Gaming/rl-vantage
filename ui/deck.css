@@ -260,3 +260,7 @@ button.badge:disabled { cursor: default; }
 .screen-b:hover { border-color: var(--teal); }
 .screen-b[aria-pressed="true"] { border-color: var(--teal); background: #12302C; }
 .screen-b[aria-pressed="true"] small:last-child { color: var(--teal); }
+.close-btn span { display: none; font: 700 12px var(--head); letter-spacing: .14em; margin-left: 8px; }
+.close-btn.armed { width: auto; padding: 0 14px; border-color: var(--red); color: var(--red); background: #3A1714; }
+.close-btn.armed span { display: inline; }
+.close-btn:hover { border-color: var(--red); color: var(--red); }
