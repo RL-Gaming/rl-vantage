@@ -124,7 +124,7 @@ affiliated with Egosoft.
   - `npm run app` runs it from source; `npm run dist` builds `out/Vantage-Setup-<version>.exe` (NSIS, per user, no
     admin); `npm run release` (`scripts/release.ps1`; `-- patch|minor|major` bumps first)
     asks for a write token, hidden, builds and uploads to GitHub Releases. The user runs it: never take their token.
-  - The repo is to stay **private** until it all works. The repo is `RL-Gaming/rl-vantage` (GitHub org RL-Gaming,
+  - The repo is **public** since 0.1.19 (2026-12-16). The repo is `RL-Gaming/rl-vantage` (GitHub org RL-Gaming,
     pushed with the SkyRLx login saved on this PC). A private repo's releases need a read-only token, which the player pastes into Settings →
     Updates; it's stored with Electron's safeStorage and never built into the app.
   - Updates: checks 5 s after start (if on) or on CHECK NOW, downloads in the background, header badge
@@ -266,14 +266,14 @@ In `CLAUDE.local.md` (not committed): this PC's game folder, X4 profile and scre
   `%APPDATA%\rl-vantage\vantage-game.json` (`VANTAGE_GAME_CHOICES` overrides, for tests). Changing a folder restarts
   `DeckState`. The page opens Settings → Game by itself when the game or profile can't be found.
 
-## Going public (the user's plan: private while testing, then public for all X4 players)
+## Public (since 2026-12-16, v0.1.19)
 
 - Licence chosen: © RL-Gaming, all rights reserved, source visible (`LICENSE`, `TERMS.md`, `PRIVACY.md`,
   shown on first start and in Settings → About). Write our own wording; never copy Spooner's.
-- Before making the repo public: squash the git history into one fresh commit (old commits hold this PC's
-  paths and profile number) and force-push, with the user's OK; then the user flips the repo to public.
-- After: updates need no token; reword the token text in Settings → Updates; bug reports from players
-  without a token go through OPEN ON GITHUB (needs a GitHub account).
+- The repo went public with its full history (old commits hold this PC's paths and profile number; the history
+  wasn't squashed). Squashing now would also mean re-tagging releases: only with the user's OK.
+- Updates need no token (the token in Settings → Updates is optional, for posting bug reports); players without
+  one report through OPEN ON GITHUB (needs a GitHub account).
 - Update `PRIVACY.md`/`TERMS.md` dates and `TERMS_DATE` in `ui/settings.js` together when they change.
 
 ## Open questions
