@@ -45,7 +45,9 @@
       "LICENSE",
       "PRIVACY.md",
       "TERMS.md",
-      "!**/*.test.ts"
+      "!**/*.test.ts",
+      "!node_modules/three/examples/**/*",
+      "node_modules/three/examples/jsm/controls/OrbitControls.js"
     ],
     "asar": false,
     "win": {
@@ -72,7 +74,8 @@
         "private": true,
         "releaseType": "release"
       }
-    ]
+    ],
+    "onNodeModuleFile": "scripts/keep-node-files.cjs"
   },
   "author": "RL-Gaming"
 }

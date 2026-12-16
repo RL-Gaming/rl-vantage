@@ -30,7 +30,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 // ---- settings (in the app's own data folder) -------------------------------------------------
 
 const SETTINGS_FILE = join(app.getPath('userData'), 'vantage-settings.json');
-const DEFAULTS = { autoUpdate: true, noFocus: false, mouseBack: true, screen: null, githubToken: null };
+const DEFAULTS = { autoUpdate: true, noFocus: false, mouseBack: true, onTop: true, screen: null, githubToken: null };
 let settings = { ...DEFAULTS };
 try { settings = { ...DEFAULTS, ...JSON.parse(readFileSync(SETTINGS_FILE, 'utf8')) }; } catch { /* first run */ }
 delete settings.keepGameFocus; // 0.1.0 had this on by default, which made the window impossible to drag
@@ -77,6 +77,12 @@ function fill() {
   if (!win) return;
   if (win.isMinimized()) win.restore();
   win.setBounds(targetDisplay().bounds);
+  applyOnTop();
+}
+
+/** Stay above Windows' taskbar (and other windows) on the deck's screen, so it keeps the whole screen while X4 has focus. */
+function applyOnTop() {
+  if (win) win.setAlwaysOnTop(Boolean(settings.onTop), 'screen-saver');
 }
 
 /** Put Vantage on another screen, filling it, and remember that screen. */
@@ -209,7 +215,7 @@ function checkForUpdates() {
 
 // ---- page bridge ------------------------------------------------------------------------------
 
-const pageSettings = () => ({ autoUpdate: settings.autoUpdate, noFocus: settings.noFocus, mouseBack: settings.mouseBack, hasToken: Boolean(settings.githubToken) });
+const pageSettings = () => ({ autoUpdate: settings.autoUpdate, noFocus: settings.noFocus, mouseBack: settings.mouseBack, onTop: settings.onTop, hasToken: Boolean(settings.githubToken) });
 ipcMain.handle('vantage:info', () => ({ version: app.getVersion(), packaged: app.isPackaged, settings: pageSettings(), update }));
 // The token goes one way only: the page can set or clear it, never read it back.
 ipcMain.handle('vantage:setToken', (_e, token) => {
@@ -221,10 +227,11 @@ ipcMain.handle('vantage:setToken', (_e, token) => {
   return { ok: true, settings: pageSettings() };
 });
 ipcMain.handle('vantage:set', (_e, key, value) => {
-  if (key === 'autoUpdate' || key === 'noFocus' || key === 'mouseBack') {
+  if (key === 'autoUpdate' || key === 'noFocus' || key === 'mouseBack' || key === 'onTop') {
     settings[key] = Boolean(value);
     saveSettings();
     applyFocusable();
+    applyOnTop();
   }
   return pageSettings();
 });

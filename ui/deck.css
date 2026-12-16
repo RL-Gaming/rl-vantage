@@ -97,7 +97,8 @@ button { font: inherit; color: inherit; }
 .bar-row .top { display: flex; justify-content: space-between; }
 .meter { height: 10px; background: var(--ground); border-radius: 2px; overflow: hidden; }
 .meter > i { display: block; height: 100%; }
-.chip { font: 600 11px/1 var(--head); letter-spacing: .12em; padding: 6px 8px; border-radius: 3px; border: 1px solid currentColor; white-space: nowrap; }
+.chip { font: 600 11px/1 var(--head); letter-spacing: .12em; padding: 6px 8px; border-radius: 3px; border: 1px solid currentColor; white-space: nowrap; display: inline-block; }
+.chip + .sub { margin-top: 5px; }
 .chip.teal { color: var(--teal); } .chip.amber { color: var(--amber); } .chip.red { color: var(--red); } .chip.blue { color: var(--blue); } .chip.grey { color: var(--muted); }
 
 .seg { display: inline-flex; border: 1px solid var(--border-2); border-radius: 4px; overflow: hidden; }

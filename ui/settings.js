@@ -126,6 +126,12 @@
           clock (system tray) can also show it, move it to a screen, or quit.</p>
       </section>
       <section class="set-card">
+        <h3>KEEP THE WHOLE SCREEN</h3>
+        <div class="set-row"><span class="set-label">Stay above the taskbar and other windows on the deck's screen</span>${onOff('onTop', s.onTop)}</div>
+        <p class="muted">Without this, Windows draws the taskbar over the bottom of the deck while X4 is the active window.
+          Turn it off if you want to put other windows over the deck on that screen.</p>
+      </section>
+      <section class="set-card">
         <h3>DON'T TAKE FOCUS FROM X4</h3>
         <div class="set-row"><span class="set-label">Touching the deck leaves X4 in front</span>${onOff('noFocus', s.noFocus)}</div>
         <p class="muted">With this on, your taps work but the deck never becomes the active window, so X4 keeps your keyboard,

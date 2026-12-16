@@ -227,7 +227,10 @@ function render() {
     svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     svg.innerHTML = view.mode === 'galaxy' ? drawGalaxy() : drawSector(view.macro);
   }
-  $('btn-3d').setAttribute('aria-pressed', String(use3d));
+  $('btn-3d').setAttribute('aria-pressed', String(!!three));
+  $('btn-2d').setAttribute('aria-pressed', String(!three));
+  $('btn-3d').disabled = !window.Map3D;
+  $('btn-3d').title = window.Map3D ? 'Orbit, zoom and pan the sector in 3D' : "The 3D view couldn't start on this PC.";
   $('btn-top').hidden = !three;
   $('btn-models').hidden = !three;
   if (three) $('btn-models').setAttribute('aria-pressed', String(window.Map3D.models()));
@@ -557,8 +560,16 @@ $('follow').addEventListener('change', (e) => {
   follow = e.target.checked;
   if (follow && live?.ship?.sectorMacro) showSector(live.ship.sectorMacro, live.ship);
 });
+$('btn-2d').addEventListener('click', () => {
+  if (!use3d) return;
+  use3d = false;
+  localStorage.setItem('vantage.map3d', '0');
+  if (view.mode === 'sector') view.key = ++viewKey;
+  render();
+});
 $('btn-3d').addEventListener('click', () => {
-  use3d = !use3d;
+  if (use3d && view.mode === 'sector') return;
+  use3d = true;
   localStorage.setItem('vantage.map3d', use3d ? '1' : '0');
   if (use3d && view.mode === 'galaxy') {
     // 3D is for sectors: open the one you're in (or your first ship's).

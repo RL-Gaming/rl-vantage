@@ -57,6 +57,9 @@ affiliated with Egosoft.
   - `sectorModel()` in `ui/map.js` lists what's in a sector, and both the 2D and 3D views draw from it.
   - Height lines go from each icon down or up to the sector plane; rings sit at your ship's height. Icons keep
     their size on screen. HTML labels; station names hide when zoomed out past 160 km.
+  - The installer builder drops every package's `examples` folder; `scripts/keep-node-files.cjs`
+    (`build.onNodeModuleFile`) plus `build.files` keep only `three/examples/jsm/controls/OrbitControls.js`. Up to 0.1.9
+    the installed app had no 3D view because of this.
   - Controls (OrbitControls): one finger or left drag orbits, pinch or wheel zooms, two fingers or right drag
     pans along the plane. TOP looks straight down. Click a gate to go through; hover or tap an icon for its tip.
   - Heights come from Vantage Link v6 (y at the end of every position line). The save and map data have no
@@ -130,6 +133,7 @@ affiliated with Egosoft.
     from the packaged package.json; versions up to 0.1.6 missed this and can't update themselves). Bump `version` in package.json for every release.
   - Full screen, frameless (the user's choice): the window fills one screen (`settings.screen`, else the main one).
     Header has minimise and a close ✕ that needs two taps within 3 s.
+    `onTop` (default on) keeps the window above the taskbar (`setAlwaysOnTop(…, 'screen-saver')`).
   - `setFocusable()` on Windows also deactivates the window, which made X4 in exclusive full screen minimise on
     every tab click: only call it when the value changes. Leaving KEYS/Settings hands focus back to X4
     (`/api/focus-game`). `mouseBack` (default on) moves the pointer back onto X4 after a mouse click on a deck key,
