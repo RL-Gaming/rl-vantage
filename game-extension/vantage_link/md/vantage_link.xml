@@ -74,13 +74,15 @@
            VANTAGE|hold|<free volume>|<total volume>
            VANTAGE|cargo|<ware id>|<name>|<amount>
            VANTAGE|inv|<ware id>|<name>|<amount>   (your own inventory: spacesuit items, mods, seminars...)
-           VANTAGE|cargoend|<count> -->
+           VANTAGE|cargoend|<count>
+         v10: VANTAGE|money|<credits> first. -->
     <cue name="Cargo" instantiate="true" checkinterval="3s">
       <conditions>
         <check_value value="player.entity"/>
       </conditions>
       <actions>
         <set_value name="$n" exact="0"/>
+        <debug_text filter="error" text="'VANTAGE|money|' + (player.money / 1Cr)"/>
         <do_if value="player.ship">
           <set_value name="$ship" exact="player.ship"/>
           <debug_text filter="error" text="'VANTAGE|hold|' + $ship.cargo.free.all + '|' + $ship.cargo.capacity.all"/>

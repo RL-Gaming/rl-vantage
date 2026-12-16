@@ -184,6 +184,14 @@ affiliated with Egosoft.
   `return [==[ lines ]==]`, then fopen; the probe line `VANTAGE|lua|9|io=…|require=…|…` and `VANTAGE|lua|9|inbox=<way>`
   say which works. Unchecked: whether X4's require reads the file again or caches it. If none works, route B
   (SirNukes' named pipes) is the fallback. `VANTAGE_INBOX` points a test deck's inbox at a scratch file.
+- **v10** (2026-12-16): v9 in game: `require` of our module fails with "Only whitelisted modules are allowed in
+  Protected UI Mode" (an X4 setting, Settings → Extensions, on by default); `io` is nil, `package` nil, `loadfile`
+  is a function. v10 tries `loadfile("extensions/vantage_link/inbox.lua")` first, retries blocked ways every 30 s
+  (each failed require logs an engine error), and writes `VANTAGE|cmds|ok|<way>` / `cmds|blocked|<why>` every 3 s.
+  The deck answers commands `blocked` and MISSIONS/STATION show how to turn Protected UI Mode off. Unchecked: whether
+  loadfile works with Protected UI Mode on. v10 also writes `VANTAGE|money|<credits>` (header credits live) and the
+  cockpit SHIP panel shows the live hold. 3D map: things glide between updates (`glide()` in ui/map3d.js; matched
+  by kind, model and name, nearest within 10 km; each glides over its own update gap, 0.4–3.5 s).
 - **Dropdowns without focus**: a non-focusable window can't open native `<select>` popups, so outside KEYS and
   Settings tapping one opens the deck's own `.pick-menu` list (ui/tabs.js). STATION shows one row per ware, like
   the game's trade screen (ship, sell offer, stock, BUY, buy offer, wants, SELL).

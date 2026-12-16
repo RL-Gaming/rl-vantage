@@ -16,7 +16,7 @@ import { GameNames } from '../gamedata/names.ts';
 import { fromYawPitchRoll, MeshBuilder, ModelLibrary, packMesh } from '../gamedata/models.ts';
 import { logPath } from '../install/link.ts';
 import { DemoPlayer } from '../live/demo.ts';
-import { GameInfoBuilder, Inbox, type CommandResult, type Docked, type Hold, type MissionList } from '../live/gameinfo.ts';
+import { GameInfoBuilder, Inbox, type CommandLink, type CommandResult, type Docked, type Hold, type MissionList } from '../live/gameinfo.ts';
 import { lastLoadedSave, LogTail } from '../live/logtail.ts';
 import { SnapshotBuilder, type FleetScan, type LiveSnapshot } from '../live/snapshot.ts';
 import { layoutGalaxy, type GalaxyLayout } from '../map/layout.ts';
@@ -112,6 +112,8 @@ export class DeckState extends EventEmitter {
   hold: Hold | null = null;
   /** What the Lua part said about itself ("lua", version, file=yes|no ...), or its last error. */
   luaInfo: string[] | null = null;
+  /** Whether the game can read the deck's commands (Vantage Link v10). */
+  cmds: CommandLink | null = null;
   private inbox: Inbox | null = null;
 
   async start(): Promise<void> {
@@ -166,13 +168,14 @@ export class DeckState extends EventEmitter {
         if (this.demo?.running) this.stopDemo();
         else if (this.status.live === 'missing') this.setLive('waiting');
       };
-      this.tail.on('reset', () => { gameStirs(); void this.inbox?.clear(); this.missions = this.docked = this.hold = null; });
+      this.tail.on('reset', () => { gameStirs(); void this.inbox?.clear(); this.missions = this.docked = this.hold = null; this.cmds = null; });
       const info = new GameInfoBuilder();
       info.on('missions', (m: MissionList) => { this.missions = m; this.emit('missions', m); });
       info.on('docked', (d: Docked) => { this.docked = d; this.emit('docked', d); });
       info.on('hold', (h: Hold) => { this.hold = h; this.emit('hold', h); });
       info.on('done', (r: CommandResult) => { void this.inbox?.answered(r.seq); this.emit('done', r); });
       info.on('lua', (l: string[]) => { this.luaInfo = l; });
+      info.on('cmds', (c: CommandLink) => { const changed = this.cmds?.ok !== c.ok; this.cmds = c; if (changed) this.emit('cmds', c); });
       if (this.status.gameDir) {
         // VANTAGE_INBOX: tests only, so a test deck never writes into the real game folder.
         this.inbox = new Inbox(process.env.VANTAGE_INBOX ?? join(this.status.gameDir, 'extensions', 'vantage_link', 'inbox.txt'));
@@ -318,6 +321,7 @@ export class DeckState extends EventEmitter {
 
   /** Ask the game (through Vantage Link's inbox) to accept a mission offer, or buy or sell at the docked station. */
   async command(verb: 'accept' | 'buy' | 'sell', a: string, b = ''): Promise<string | null> {
+    if (this.cmds && !this.cmds.ok && Date.now() - this.cmds.at < 15_000) return 'blocked';
     if (!this.inbox || this.status.live !== 'live') return null;
     return this.inbox.send(verb, a, b);
   }

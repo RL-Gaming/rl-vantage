@@ -106,7 +106,7 @@ function connectLive() {
     else render();
     renderSide();
   });
-  for (const kind of ['missions', 'docked', 'hold', 'done']) es.addEventListener(kind, (e) => document.dispatchEvent(new CustomEvent('vantage-info', { detail: { kind, data: JSON.parse(e.data) } })));
+  for (const kind of ['missions', 'docked', 'hold', 'done', 'cmds']) es.addEventListener(kind, (e) => document.dispatchEvent(new CustomEvent('vantage-info', { detail: { kind, data: JSON.parse(e.data) } })));
   es.addEventListener('fleet', (e) => {
     fleet = JSON.parse(e.data);
     fleetAt = Date.now();
@@ -435,7 +435,9 @@ function item(title, sub, right, rightClass, data) {
 }
 
 function renderSide() {
-  $('credits').textContent = save ? save.player.money.toLocaleString('en-GB') + ' Cr' : '–';
+  // Credits live from Vantage Link (v10) while its hold lines are fresh, else from the save.
+  const liveMoney = window.vantageHold?.()?.money;
+  $('credits').textContent = Number.isFinite(liveMoney) ? liveMoney.toLocaleString('en-GB') + ' Cr' : save ? save.player.money.toLocaleString('en-GB') + ' Cr' : '–';
 
   const s = live?.ship;
   setHTML($('you'), s

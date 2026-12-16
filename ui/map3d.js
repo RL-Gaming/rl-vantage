@@ -164,6 +164,7 @@ class SectorView3D {
     const loop = () => {
       requestAnimationFrame(loop);
       if (!this.visible) return;
+      this.glide();
       this.controls.update();
       this.scaleHolos();
       this.renderer.render(this.scene, this.camera);
@@ -204,16 +205,15 @@ class SectorView3D {
     // New sector or new thing to look at: reframe.
     if (opts.key !== this.key) {
       this.key = opts.key;
+      this.shown = [];          // nothing glides in from another sector or view
+      this.youShownAt = null;
       this.buildWorld(model);
       if (opts.focus) this.frame(toScene(opts.focus), 75);
       else if (model.you) this.frame(toScene(model.you), 75);
       else this.frame(new THREE.Vector3(0, 0, 0), model.radiusKm * 2.1);
-    } else if (opts.follow && model.you) {
-      // Keep the camera's angle and distance, slide with the ship.
-      const next = toScene(model.you);
-      const delta = next.clone().sub(this.controls.target);
-      if (delta.lengthSq() > 1e-6) { this.controls.target.add(delta); this.camera.position.add(delta); }
     }
+    // Following: the camera slides with your ship as it glides (see glide()), keeping its angle and distance.
+    this.following = Boolean(opts.follow && model.you);
     this.lastModel = model;
     this.buildThings(model);
   }
@@ -222,6 +222,41 @@ class SectorView3D {
     this.showModels = on;
     localStorage.setItem('vantage.models', on ? '1' : '0');
     if (this.lastModel) this.buildThings(this.lastModel);
+  }
+
+  /** Each frame: move ships along from where they were drawn to where they are now, and everything tied to them. */
+  glide() {
+    if (!this.shown?.length || this.glideDone) return;
+    const now = performance.now();
+    let moving = false;
+    const sp = this.stalkGeo?.attributes.position.array, fp = this.footGeo?.attributes.position.array;
+    for (const e of this.shown) {
+      if (e.from === e.to) continue;
+      const t = Math.min(1, (now - e.start) / e.ms);
+      if (t < 1) moving = true;
+      const p = e.sprite.position.lerpVectors(e.from, e.to, t);
+      e.holo?.position.copy(p);
+      if (e.stalk !== undefined && sp) {
+        sp.set([p.x, p.y, p.z, p.x, 0, p.z], e.stalk * 6);
+        fp.set([p.x, 0, p.z], e.stalk * 3);
+      }
+    }
+    if (sp) { this.stalkGeo.attributes.position.needsUpdate = true; this.footGeo.attributes.position.needsUpdate = true; }
+    this.followYou();
+    this.glideDone = !moving;
+  }
+
+  /** Rings and their labels sit on your ship as drawn; following, the camera moves as far as the ship did. */
+  followYou() {
+    const you = this.you3d?.sprite.position;
+    if (!you) { this.youShownAt = null; return; }
+    this.ringGroup?.position.copy(you);
+    for (const l of this.labelled) if (l.off) l.pos.copy(you).add(l.off);
+    if (this.following && this.youShownAt) {
+      const d = you.clone().sub(this.youShownAt);
+      if (d.lengthSq() > 1e-9) { this.controls.target.add(d); this.camera.position.add(d); }
+    }
+    this.youShownAt = you.clone();
   }
 
   /** Holograms keep at least HOLO_MIN_PX on screen, and their real size up close. */
@@ -256,19 +291,33 @@ class SectorView3D {
   }
 
   buildThings(model) {
+    // Where everything is drawn right now, so moving ships glide from there instead of jumping (live positions come
+    // once a second, fleet ones every 3 s). Ships carry no id here: match by kind, model and name, nearest first.
+    const prev = new Map();
+    for (const e of this.shown ?? []) {
+      if (!prev.has(e.key)) prev.set(e.key, []);
+      prev.get(e.key).push({ e, pos: e.sprite.position.clone(), used: false });
+    }
+    const now = performance.now();
+    this.glideDone = false;
+    this.shown = [];
+    this.you3d = null;
     for (const child of this.things.children) { child.geometry?.dispose?.(); child.material?.dispose?.(); }
     this.things.clear();
     this.holos.clear();
     this.pickable = [];
     this.labelled = [];
     this.withHolo = new Set();
+    this.holoOf = new Map();
     if (this.showModels) this.buildHolos(model);
 
     // Height lines: from each object to the plane, with a dot where it meets the plane.
     const stalk = [], foot = [], stalkCol = [], footCol = [];
+    const stalkOf = new Map();
     for (const o of model.objects) {
       const p = toScene(o.pos);
       if (Math.abs(p.y) < 0.02) continue;
+      stalkOf.set(o, foot.length / 3);
       const c = new THREE.Color(o.colour);
       stalk.push(p.x, p.y, p.z, p.x, 0, p.z);
       stalkCol.push(c.r, c.g, c.b, c.r, c.g, c.b);
@@ -280,22 +329,29 @@ class SectorView3D {
       g.setAttribute('position', new THREE.Float32BufferAttribute(stalk, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(stalkCol, 3));
       this.things.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.4 })));
+      this.stalkGeo = g;
       const f = new THREE.BufferGeometry();
       f.setAttribute('position', new THREE.Float32BufferAttribute(foot, 3));
       f.setAttribute('color', new THREE.Float32BufferAttribute(footCol, 3));
       this.things.add(new THREE.Points(f, new THREE.PointsMaterial({ vertexColors: true, size: 3, sizeAttenuation: false, transparent: true, opacity: 0.6 })));
-    }
+      this.footGeo = f;
+    } else { this.stalkGeo = this.footGeo = null; }
 
     // Range rings round your ship, at its height.
+    this.ringGroup = null;
     if (model.you) {
       const y = toScene(model.you);
+      this.ringGroup = new THREE.Group();
+      this.ringGroup.position.copy(y);
+      this.things.add(this.ringGroup);
       for (const r of [10, 25, 50]) {
         const pts = [];
-        for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; pts.push(new THREE.Vector3(y.x + r * Math.cos(a), y.y, y.z + r * Math.sin(a))); }
+        for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2; pts.push(new THREE.Vector3(r * Math.cos(a), 0, r * Math.sin(a))); }
         const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: new THREE.Color(window.vantageLook?.colour() ?? '#3DDBC3'), transparent: true, opacity: 0.3, dashSize: r / 40, gapSize: r / 40 }));
         ring.computeLineDistances();
-        this.things.add(ring);
-        this.labelled.push({ pos: new THREE.Vector3(y.x + r * 0.71, y.y, y.z - r * 0.71), text: `${r} km`, cls: 'ring' });
+        this.ringGroup.add(ring);
+        const off = new THREE.Vector3(r * 0.71, 0, -r * 0.71);
+        this.labelled.push({ pos: y.clone().add(off), off, text: `${r} km`, cls: 'ring' });
       }
     }
 
@@ -303,7 +359,23 @@ class SectorView3D {
     for (const o of model.objects) {
       const mat = new THREE.SpriteMaterial({ map: iconTexture(o.shape, o.colour, o.outline, o.faint), depthTest: false, sizeAttenuation: false, transparent: true });
       const s = new THREE.Sprite(mat);
-      s.position.copy(toScene(o.pos));
+      const to = toScene(o.pos);
+      const key = `${o.shape}|${o.model ?? ''}|${(o.title ?? '').split(' · ')[0]}`;
+      let best = null, bestD = 10; // km: further than this is another ship, or a jump
+      for (const c of prev.get(key) ?? []) { const d = c.pos.distanceTo(to); if (!c.used && d < bestD) { best = c; bestD = d; } }
+      // Glide from where it's drawn to the new place, over the time this ship's own updates take to come (about 1 s
+      // live, 3 s from the fleet scan). A rebuild with no new position carries on the glide already under way.
+      let from = to, start = now, ms = 1050, changedAt = now;
+      if (best) {
+        best.used = true;
+        const b = best.e;
+        if (b.to.distanceTo(to) < 0.001) ({ from, start, ms, changedAt } = b);
+        else { from = best.pos; ms = Math.min(3500, Math.max(400, now - b.changedAt)); }
+      }
+      s.position.copy(from);
+      const entry = { key, sprite: s, from, to, start, ms, changedAt, holo: this.holoOf?.get(o) ?? null, stalk: stalkOf.get(o) };
+      this.shown.push(entry);
+      if (o.shape === 'you') this.you3d = entry;
       const k = ICON_SIZE[o.shape] ?? 0.026;
       s.scale.set(k, k, 1);
       s.renderOrder = 10 + (ICON_ORDER[o.shape] ?? 0);
@@ -314,10 +386,12 @@ class SectorView3D {
       if (o.label) this.labelled.push({ pos: s.position, text: o.label, colour: o.colour, minor: o.minor, big: o.shape === 'you' });
     }
     this.syncLabels();
+    this.followYou(); // a jump too far to glide still moves the camera with you
   }
 
   buildHolos(model) {
     this.withHolo = new Set();
+    this.holoOf = new Map();
     let pending = false;
     for (const o of model.objects) {
       if (!o.model) continue;
@@ -329,6 +403,7 @@ class SectorView3D {
       // outer: position and on-screen scale · mirror: game space is left-handed · rot: heading in game space
       const outer = new THREE.Group();
       outer.position.copy(toScene(o.pos));
+      this.holoOf.set(o, outer);
       outer.userData = { radiusKm: m.radiusKm, minPx: HOLO_MIN_PX[o.shape] ?? HOLO_MIN_PX.default };
       const mirror = new THREE.Group();
       mirror.scale.set(1, 1, -1);
@@ -443,6 +518,8 @@ window.Map3D = view3d && {
   update: (model, opts) => view3d.update(model, opts),
   models: (on) => (on === undefined ? view3d.showModels : view3d.setModels(on)),
   show: (v) => view3d.setVisible(v),
-  topDown: (model) => view3d.topDown(model)
+  topDown: (model) => view3d.topDown(model),
+  /** For checking by hand: where each moving thing is drawn now, and where it's heading. */
+  moving: () => (view3d.shown ?? []).filter((e) => e.from.distanceTo(e.to) > 0.001).map((e) => ({ key: e.key, at: e.sprite.position.toArray(), to: e.to.toArray() }))
 };
 window.VantageMap?.ready3d();

@@ -65,7 +65,7 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
   state.on('status', () => send('status', state.status));
   state.on('save', () => send('save', {}));
   state.on('galaxy', () => send('galaxy', {}));
-  for (const ev of ['missions', 'docked', 'hold', 'done']) state.on(ev, (d) => send(ev, d));
+  for (const ev of ['missions', 'docked', 'hold', 'done', 'cmds']) state.on(ev, (d) => send(ev, d));
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -99,7 +99,7 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
           if (!['accept', 'buy', 'sell'].includes(verb) || !/^[0-9A-Za-z: ]{1,40}$/.test(a)) return json(res, { result: 'bad' }, 400);
           if (verb !== 'accept' && !(amount > 0 && amount < 1e7)) return json(res, { result: 'bad' }, 400);
           const seq = await state.command(verb as 'accept', a, verb === 'accept' ? '' : String(amount));
-          return json(res, seq ? { result: 'sent', seq } : { result: 'notlive' });
+          return json(res, seq === 'blocked' ? { result: 'blocked' } : seq ? { result: 'sent', seq } : { result: 'notlive' });
         }
         if (!state.keys) return json(res, { result: 'noprofile' }, 404);
         if (url.pathname === '/api/focus-game') return json(res, { result: await state.keys.focusGame() });
@@ -138,7 +138,7 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
         res.write(`event: status\ndata: ${JSON.stringify(state.status)}\n\n`);
         if (state.live) res.write(`event: live\ndata: ${JSON.stringify(state.live)}\n\n`);
         if (state.fleet) res.write(`event: fleet\ndata: ${JSON.stringify(state.fleet)}\n\n`);
-        for (const ev of ['missions', 'docked', 'hold'] as const) if (state[ev]) res.write(`event: ${ev}\ndata: ${JSON.stringify(state[ev])}\n\n`);
+        for (const ev of ['missions', 'docked', 'hold', 'cmds'] as const) if (state[ev]) res.write(`event: ${ev}\ndata: ${JSON.stringify(state[ev])}\n\n`);
         clients.add(res);
         req.on('close', () => clients.delete(res));
         return;

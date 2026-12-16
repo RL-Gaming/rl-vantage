@@ -22,7 +22,10 @@ export interface StationWare { offer: string; ware: string; name: string; side: 
 export interface Docked { station: string | null; name: string; owner: string; code: string; wares: StationWare[]; at: number }
 
 export interface CargoItem { ware: string; name: string; amount: number }
-export interface Hold { free: number | null; capacity: number | null; cargo: CargoItem[]; inventory: CargoItem[]; at: number }
+export interface Hold { money?: number | null; free: number | null; capacity: number | null; cargo: CargoItem[]; inventory: CargoItem[]; at: number }
+
+/** Whether Vantage Link can read the deck's commands (v10), and how. */
+export interface CommandLink { ok: boolean; way: string; at: number }
 
 export interface CommandResult { seq: string; verb: string; result: string; at: number }
 
@@ -34,6 +37,7 @@ export class GameInfoBuilder extends EventEmitter {
   private offers: MissionOffer[] = [];
   private docked: Docked | null = null;
   private hold: Hold = { free: null, capacity: null, cargo: [], inventory: [], at: 0 };
+  private money: number | null = null;
 
   add(l: LinkLine): void {
     const f = l.fields;
@@ -61,6 +65,11 @@ export class GameInfoBuilder extends EventEmitter {
         if (this.docked) this.emit('docked', { ...this.docked, at: l.at });
         this.docked = null;
         break;
+      case 'money': {
+        const m = parseFloat(String(f[0] ?? '').replace(/[^0-9.\-]/g, ''));
+        if (Number.isFinite(m)) this.money = Math.round(m);
+        break;
+      }
       case 'hold':
         this.hold.free = num(f[0]); this.hold.capacity = num(f[1]);
         break;
@@ -71,11 +80,14 @@ export class GameInfoBuilder extends EventEmitter {
         this.hold.inventory.push({ ware: f[0], name: f[1], amount: num(f[2]) });
         break;
       case 'cargoend':
-        this.emit('hold', { ...this.hold, at: l.at });
+        this.emit('hold', { ...this.hold, money: this.money, at: l.at });
         this.hold = { free: null, capacity: null, cargo: [], inventory: [], at: 0 };
         break;
       case 'done':
         this.emit('done', { seq: f[0], verb: f[1] ?? '', result: f[2] ?? '', at: l.at } satisfies CommandResult);
+        break;
+      case 'cmds':
+        this.emit('cmds', { ok: f[0] === 'ok', way: f[1] ?? '', at: Date.now() } satisfies CommandLink);
         break;
       case 'lua':
       case 'luaerr':

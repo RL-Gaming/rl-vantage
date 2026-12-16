@@ -278,9 +278,13 @@
     }
     const where = [saved?.label, s.sector || sectorTitle(s.sectorMacro)].filter(Boolean).join(' · ');
     const src = live.fromFleet ? '<span class="chip amber" title="Restart X4 to load Vantage Link v7 for every-second updates">EVERY 3 S</span>' : status?.live === 'demo' ? '<span class="chip blue" title="A recorded session, while X4 isn\'t running">DEMO</span>' : '<span class="chip teal">LIVE</span>';
-    const cargo = saved?.cargo?.length
-      ? saved.cargo.slice(0, 3).map((c) => `<div class="ck-row" style="justify-content:space-between"><span>${esc(c.name)}</span><span class="num" style="font-size:13px">${fmt(c.amount)}</span></div>`).join('')
-      : '<span class="muted">Hold empty at last save.</span>';
+    // Your hold live from Vantage Link (every 3 s) when it's fresh, else as at the last save.
+    const liveHold = window.vantageHold?.() ?? null;
+    const items = liveHold ? liveHold.cargo : saved?.cargo ?? [];
+    const cargo = items.length
+      ? [...items].sort((x, y) => y.amount - x.amount).slice(0, 4).map((c) => `<div class="ck-row" style="justify-content:space-between"><span>${esc(c.name)}</span><span class="num" style="font-size:13px">${fmt(c.amount)}</span></div>`).join('')
+      : `<span class="muted">${liveHold ? 'Hold empty.' : 'Hold empty at last save.'}</span>`;
+    const cargoLbl = liveHold?.capacity ? `Cargo · ${fmt(liveHold.capacity - liveHold.free)} / ${fmt(liveHold.capacity)} m³` : liveHold ? 'Cargo' : 'Cargo at last save';
     return `<div class="ck-row" style="justify-content:space-between;align-items:flex-start">
         <div style="display:flex;flex-direction:column;gap:6px;min-width:0"><span class="ck-name">${esc(s.name)}</span><span class="muted">${esc(where)}</span></div>${src}</div>
       <div class="ck-row"><span class="ck-big">${Number.isFinite(s.speed) ? Math.round(s.speed) : '–'}</span><span class="lbl">m/s</span></div>
@@ -290,7 +294,7 @@
         <div><div class="lbl">Friends</div><div class="num" style="color:${BLUE}">${(live.contacts ?? []).filter((c) => stance(c.owner) === 'friend').length}</div></div>
         <div><div class="lbl">Neutral</div><div class="num" style="color:${GREY}">${(live.contacts ?? []).filter((c) => stance(c.owner) !== 'friend').length}</div></div>
       </div>
-      <span class="lbl">Cargo at last save</span>${cargo}`;
+      <span class="lbl">${cargoLbl}</span>${cargo}`;
   }
 
   function pageRadar(body) {
@@ -648,6 +652,8 @@
   // ---- MISSIONS and STATION (Vantage Link v8) -------------------------------------------------------
 
   let missions = null, docked = null, hold = null;
+  // Shared with map.js (credits in the header, cockpit cargo): the live hold while it's under 15 s old.
+  window.vantageHold = () => (hold && Date.now() - hold.at < 15000 ? hold : null);
   /** Commands sent and waiting for the game: seq -> { verb, id, label }; and the last answers by offer id. */
   const sent = new Map(), answers = new Map();
   const isLive = () => status?.live === 'live';
@@ -656,10 +662,17 @@
   const timeStr = (s) => !(s > 0) ? '' : s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}m` : `${Math.floor(s / 60)}m ${String(Math.floor(s % 60)).padStart(2, '0')}s`;
   const facName = (id) => factionName(id);
 
+  // Vantage Link v10 says whether it can read the deck's commands. X4's Protected UI Mode (on by default) stops it.
+  let cmds = null;
+  const CMDS_BLOCKED = `<div class="warnbox"><b>X4 is blocking commands from the deck.</b> You can see everything here, but to accept
+    missions and trade from Vantage, X4's <b>Protected UI Mode</b> must be off: in X4, <b>Settings → Extensions</b>, turn
+    <b>Protected UI Mode</b> off, then restart X4. (Mods that talk to other programs need the same.)</div>`;
+  const cmdsBanner = () => (cmds && !cmds.ok ? CMDS_BLOCKED : '');
+
   async function command(verb, id, amount, label) {
     const r = await (await fetch('/api/command', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ verb, id, amount }) })).json().catch(() => ({ result: 'error' }));
     if (r.result === 'sent') { sent.set(r.seq, { verb, id, label }); answers.set(id, { text: 'SENT…', cls: 'amber' }); }
-    else answers.set(id, { text: r.result === 'notlive' ? 'GAME NOT LIVE' : 'COULDN\'T SEND', cls: 'red' });
+    else answers.set(id, { text: r.result === 'notlive' ? 'GAME NOT LIVE' : r.result === 'blocked' ? 'BLOCKED BY X4' : 'COULDN\'T SEND', cls: 'red' });
     renderTab();
   }
 
@@ -674,7 +687,7 @@
     const q = $('offer-q').value.trim().toLowerCase();
     const offers = missions.offers.filter((o) => !q || [o.name, o.faction, facName(o.faction), o.subtype, o.type, o.where, o.description].join(' ').toLowerCase().includes(q))
       .sort((a, b) => b.reward - a.reward);
-    setHTML($('offers'), offers.map((o) => {
+    setHTML($('offers'), cmdsBanner() + offers.map((o) => {
       const ans = answers.get(o.id);
       return `<article class="mcard">
         <div class="mtop"><b>${esc(o.name)}</b><span class="n teal">${o.reward ? fmt(o.reward) + ' Cr' : esc(o.rewardText)}</span></div>
@@ -701,7 +714,8 @@
     $('dock-title').textContent = docked?.station ? `DOCKED AT ${docked.name}` : 'DOCKED AT';
     $('dock-note').textContent = docked?.station ? `${docked.code} · ${facName(docked.owner)}` : '';
     const msg = !docked ? NEED_V8 : !docked.station ? 'Not docked. Land at a station to see what it trades, and buy or sell from here.' : !wares.length ? 'This station has nothing to trade with your ship.' : '';
-    $('dock-msg').hidden = !msg; setHTML($('dock-msg'), msg);
+    const banner = docked?.station ? cmdsBanner() : '';
+    $('dock-msg').hidden = !msg && !banner; setHTML($('dock-msg'), banner + msg);
     $('dock-table').hidden = !wares.length;
     const cr = (n) => n.toLocaleString('en-GB', { maximumFractionDigits: n < 100 ? 2 : 0 });
     // One row per ware, like the game's trade screen: what the station sells (you buy) and what it buys (you sell).
@@ -741,7 +755,8 @@
     const { kind, data } = e.detail;
     if (kind === 'missions') missions = data;
     else if (kind === 'docked') docked = data;
-    else if (kind === 'hold') hold = data;
+    else if (kind === 'hold') { hold = data; window.renderSide?.(); }
+    else if (kind === 'cmds') cmds = data;
     else if (kind === 'done') {
       const s = sent.get(data.seq);
       if (s) { sent.delete(data.seq); answers.set(s.id, { text: SAYS[data.result] ?? data.result.toUpperCase(), cls: data.result === 'ok' ? 'teal' : 'red' }); }

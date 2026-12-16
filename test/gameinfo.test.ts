@@ -50,3 +50,26 @@ test('inbox: commands are written for the game and removed once answered', async
   assert.equal(await readFile(path, 'utf8'), '');
   await inbox.clear();
 });
+
+test('gameinfo: credits ride with the hold; cmds says whether commands get in (v10)', async () => {
+  const b = new GameInfoBuilder();
+  const got: Record<string, any> = {};
+  for (const ev of ['hold', 'cmds']) b.on(ev, (d) => { got[ev] = d; });
+  for (const l of [
+    'VANTAGE|cmds|blocked|require gave nil (Protected UI Mode on?)',
+    'VANTAGE|money|8123.4',
+    'VANTAGE|hold|168|240',
+    'VANTAGE|cargo|antimatterconverters|Antimatter Converters|4',
+    'VANTAGE|cargoend|1'
+  ]) b.add(parseLine('[=ERROR=] 1.0 ' + l)!);
+  assert.equal(got.hold.money, 8123);
+  assert.equal(got.hold.capacity - got.hold.free, 72);
+  assert.equal(got.cmds.ok, false);
+  b.add(parseLine('[=ERROR=] 2.0 VANTAGE|cmds|ok|loadfile')!);
+  assert.deepEqual([got.cmds.ok, got.cmds.way], [true, 'loadfile']);
+  // The game loads inbox.lua as a Lua string of the same lines.
+  const path = join(await mkdtemp(join(tmpdir(), 'vantage-')), 'inbox.txt');
+  const inbox = new Inbox(path);
+  const seq = await inbox.send('accept', '1324438ULL');
+  assert.equal(await readFile(join(path, '..', 'inbox.lua'), 'utf8'), `return [==[\n${seq}|accept|1324438ULL|\n]==]\n`);
+});

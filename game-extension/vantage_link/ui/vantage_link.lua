@@ -1,4 +1,4 @@
--- Vantage Link, Lua part (v9): missions, mission offers and the wares of the station you're docked at, written to
+-- Vantage Link, Lua part (v10): missions, mission offers and the wares of the station you're docked at, written to
 -- X4's log as VANTAGE| lines for the Vantage deck; and the deck's commands (accept a mission, buy, sell), read from
 -- extensions/vantage_link/inbox.lua (or inbox.txt). Written from scratch for RL-Gaming's Vantage. Nothing here leaves your PC.
 -- The Mission Director part (md/vantage_link.xml) raises "vantage.tick" every second.
@@ -42,11 +42,20 @@ local function guarded(name, fn, ...)
 	if not ok then out("luaerr", name, err) end
 end
 
--- X4 blocks ffi fopen ("Access to FFI function 'fopen' is restricted"), so the deck also writes its commands as a
--- Lua file (inbox.lua: return [==[ lines ]==]) that is loaded again with require each time. Whichever way works
--- first is kept, and said once in a VANTAGE|lua line.
+-- X4 blocks ffi fopen ("Access to FFI function 'fopen' is restricted"), and require of our own module while its
+-- Protected UI Mode is on ("Only whitelisted modules are allowed"). So the deck also writes its commands as a Lua
+-- file (inbox.lua: return [==[ lines ]==]), read with loadfile, else require, else io or fopen. Whichever works
+-- first is kept. Every 3 s a VANTAGE|cmds|ok|<way> or VANTAGE|cmds|blocked|<why> line tells the deck.
 local INBOX_MODULE = "extensions.vantage_link.inbox"
+local INBOX_LUA = "extensions/vantage_link/inbox.lua"
 local readers = {
+	{ "loadfile", function()
+		if type(loadfile) ~= "function" then return nil end
+		local chunk, err = loadfile(INBOX_LUA)
+		if not chunk then error(err or "loadfile failed") end
+		local text = chunk()
+		return type(text) == "string" and text or nil
+	end },
 	{ "io", function()
 		if type(io) ~= "table" or not io.open then return nil end
 		local f = io.open(INBOX, "rb")
@@ -58,7 +67,8 @@ local readers = {
 	{ "require", function()
 		if type(package) == "table" and package.loaded then package.loaded[INBOX_MODULE] = nil end
 		local text = require(INBOX_MODULE)
-		return type(text) == "string" and text or nil
+		if type(text) ~= "string" then error("require gave " .. type(text) .. " (Protected UI Mode on?)") end
+		return text
 	end },
 	{ "fopen", function()
 		local f = C.fopen(INBOX, "rb")
@@ -76,6 +86,7 @@ local readers = {
 }
 local reader = nil       -- the reader that works
 local readerNotes = {}   -- why the others don't, for the probe line
+local nextTry = 0        -- with none working, try again every 30 ticks (each failed require logs an error)
 
 local function readInbox()
 	if reader then
@@ -84,11 +95,13 @@ local function readInbox()
 		out("luaerr", "inbox-" .. reader[1], text)
 		reader = nil
 	end
+	if ticks < nextTry then return nil end
+	nextTry = ticks + 30
 	for _, r in ipairs(readers) do
 		local ok, text = pcall(r[2])
 		if ok and text then
 			reader = r
-			out("lua", 9, "inbox=" .. r[1])
+			out("lua", 10, "inbox=" .. r[1])
 			return text
 		end
 		readerNotes[r[1]] = ok and "empty" or tostring(text):sub(1, 120)
@@ -207,7 +220,7 @@ local function probe()
 	readInbox()
 	local notes = {}
 	for _, r in ipairs(readers) do notes[#notes + 1] = r[1] .. "=" .. (readerNotes[r[1]] or (reader == r and "yes" or "-")) end
-	out("lua", 9, "io=" .. type(io), "require=" .. type(require), "package=" .. type(package), "loadfile=" .. type(loadfile), table.concat(notes, ";"))
+	out("lua", 10, "io=" .. type(io), "require=" .. type(require), "package=" .. type(package), "loadfile=" .. type(loadfile), table.concat(notes, ";"))
 end
 
 local function onTick()
@@ -215,6 +228,8 @@ local function onTick()
 	if not probed then guarded("probe", probe) end
 	guarded("commands", runCommands)
 	if ticks % 3 == 1 then
+		if reader then out("cmds", "ok", reader[1])
+		else out("cmds", "blocked", readerNotes.loadfile or readerNotes.require or "no way to read the inbox") end
 		guarded("missions", sendMissions)
 		guarded("docked", sendDocked)
 	end

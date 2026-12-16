@@ -368,3 +368,7 @@ textarea.search { padding: 10px 12px; min-height: 64px; }
 .pick-menu button { all: unset; cursor: pointer; padding: 12px 16px; font: 600 13px/1 'Bahnschrift', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #D7E0EA; }
 .pick-menu button:hover { background: #111821; }
 .pick-menu button.on { color: var(--teal); background: var(--teal-bg); }
+
+/* Notice when X4 won't let the deck's commands in (Protected UI Mode). */
+.warnbox { border: 1px solid var(--amber); background: color-mix(in srgb, var(--amber) 10%, transparent); color: #D7E0EA; padding: 12px 16px; margin: 0 0 12px; line-height: 1.5; font-size: 14px; }
+.warnbox b { color: var(--amber); font-weight: 600; }
