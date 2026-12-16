@@ -173,7 +173,11 @@ export class DeckState extends EventEmitter {
       info.on('hold', (h: Hold) => { this.hold = h; this.emit('hold', h); });
       info.on('done', (r: CommandResult) => { void this.inbox?.answered(r.seq); this.emit('done', r); });
       info.on('lua', (l: string[]) => { this.luaInfo = l; });
-      if (this.status.gameDir) this.inbox = new Inbox(join(this.status.gameDir, 'extensions', 'vantage_link', 'inbox.txt'));
+      if (this.status.gameDir) {
+        // VANTAGE_INBOX: tests only, so a test deck never writes into the real game folder.
+        this.inbox = new Inbox(process.env.VANTAGE_INBOX ?? join(this.status.gameDir, 'extensions', 'vantage_link', 'inbox.txt'));
+        void this.inbox.clear().catch(() => null); // so inbox.lua is there for the game to load
+      }
       this.tail.on('line', (l) => info.add(l));
       this.tail.on('loading', (name: string) => {
         gameStirs();

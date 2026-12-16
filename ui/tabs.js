@@ -68,6 +68,35 @@
       window.vantageApp?.wantFocus(tab === 'KEYS');
     }, 0);
   });
+  // Dropdowns outside KEYS and Settings: Windows can't open a native dropdown in a window that never takes focus,
+  // so tapping one opens the deck's own list instead (no focus needed).
+  let pickMenu = null;
+  const closePick = () => { pickMenu?.remove(); pickMenu = null; };
+  document.addEventListener('pointerdown', (e) => {
+    if (pickMenu && !pickMenu.contains(e.target)) { const was = pickMenu.dataset.for; closePick(); if (e.target.closest?.('select')?.id === was) { e.preventDefault(); return; } }
+    const sel = e.target.closest?.('select');
+    if (!sel || sel.closest('#settings') || tab === 'KEYS' || sel.disabled) return;
+    e.preventDefault();
+    const r = sel.getBoundingClientRect();
+    pickMenu = document.createElement('div');
+    pickMenu.className = 'pick-menu';
+    pickMenu.dataset.for = sel.id;
+    pickMenu.style.cssText = `left:${r.left}px;top:${r.bottom + 2}px;min-width:${r.width}px`;
+    for (const o of sel.options) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = o.textContent;
+      if (o.value === sel.value) b.className = 'on';
+      b.addEventListener('click', () => {
+        closePick();
+        if (sel.value !== o.value) { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+      });
+      pickMenu.append(b);
+    }
+    document.body.append(pickMenu);
+  }, true);
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePick(); });
+
   // Enter or Escape in a text box: done typing, back to the game.
   document.addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === 'Escape') && typingHere(e.target)) e.target.blur();
@@ -622,7 +651,7 @@
   /** Commands sent and waiting for the game: seq -> { verb, id, label }; and the last answers by offer id. */
   const sent = new Map(), answers = new Map();
   const isLive = () => status?.live === 'live';
-  const NEED_V8 = 'Needs Vantage Link 8 and the game running: install it from Settings → Game (or <i>npm run link -- install</i>), then restart X4.';
+  const NEED_V8 = 'Needs Vantage Link 9 and the game running: install it from Settings → Game (or <i>npm run link -- install</i>), then restart X4.';
   const SAYS = { ok: 'DONE', gone: 'OFFER GONE', noactor: 'CAN\'T ACCEPT HERE', notdocked: 'NOT DOCKED', noship: 'NOT IN A SHIP', noamount: 'NO AMOUNT', unknown: 'NOT KNOWN' };
   const timeStr = (s) => !(s > 0) ? '' : s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}m` : `${Math.floor(s / 60)}m ${String(Math.floor(s % 60)).padStart(2, '0')}s`;
   const facName = (id) => factionName(id);
@@ -675,26 +704,37 @@
     $('dock-msg').hidden = !msg; setHTML($('dock-msg'), msg);
     $('dock-table').hidden = !wares.length;
     const cr = (n) => n.toLocaleString('en-GB', { maximumFractionDigits: n < 100 ? 2 : 0 });
-    const sorted = [...wares].sort((a, b) => a.side.localeCompare(b.side) * -1 || a.name.localeCompare(b.name));
-    setHTML($('dock-rows'), sorted.map((w) => {
-      const have = inHold.get(w.ware) ?? 0;
-      const max = w.side === 'sells' ? w.amount : Math.min(w.amount, have);
+    // One row per ware, like the game's trade screen: what the station sells (you buy) and what it buys (you sell).
+    const byWare = new Map();
+    for (const w of wares) {
+      const row = byWare.get(w.ware) ?? { ware: w.ware, name: w.name, sells: null, buys: null };
+      row[w.side] = w;
+      byWare.set(w.ware, row);
+    }
+    const box = (w, verb, max, have) => {
+      if (!w) return '<td class="r muted">–</td>';
       const ans = answers.get(w.offer);
+      const start = Math.max(0, Math.min(max, verb === 'buy' ? 10 : have));
+      return `<td class="r"><div class="tradebox">${ans ? `<span class="chip ${ans.cls}">${esc(ans.text)}</span>` : ''}
+          <input type="number" min="1" max="${max}" value="${start || ''}" data-amount="${esc(w.offer)}" aria-label="Amount">
+          <button type="button" class="key" data-max="${esc(w.offer)}" data-n="${max}">MAX</button>
+          <button type="button" class="key ${verb}" data-trade="${esc(w.offer)}" data-verb="${verb}" data-label="${esc(w.name)}" ${isLive() && max > 0 ? '' : 'disabled'}>${verb.toUpperCase()}</button></div></td>`;
+    };
+    setHTML($('dock-rows'), [...byWare.values()].sort((a, b) => a.name.localeCompare(b.name)).map((r) => {
+      const have = inHold.get(r.ware) ?? 0;
       return `<tr>
-        <td class="name">${esc(w.name)}</td>
-        <td><span class="chip ${w.side === 'sells' ? 'teal' : 'blue'}">${w.side === 'sells' ? 'SELLS' : 'BUYS'}</span></td>
-        <td class="r n">${cr(w.price)} Cr</td><td class="r n">${fmt(w.amount)}</td><td class="r n">${have ? fmt(have) : '–'}</td>
-        <td class="r"><div class="tradebox">${ans ? `<span class="chip ${ans.cls}">${esc(ans.text)}</span>` : ''}
-          <input type="number" min="1" max="${Number.isFinite(max) ? max : ''}" value="${Math.max(0, Math.min(Number.isFinite(max) ? max : 1, w.side === 'sells' ? 10 : have)) || ''}" data-amount="${esc(w.offer)}" aria-label="Amount">
-          <button type="button" class="key" data-max="${esc(w.offer)}" data-n="${Number.isFinite(max) ? max : 0}">MAX</button>
-          <button type="button" class="key ${w.side === 'sells' ? 'buy' : 'sell'}" data-trade="${esc(w.offer)}" data-verb="${w.side === 'sells' ? 'buy' : 'sell'}" data-label="${esc(w.name)}" ${isLive() && (w.side === 'sells' || have) ? '' : 'disabled'}>${w.side === 'sells' ? 'BUY' : 'SELL'}</button></div></td>
+        <td class="name">${esc(r.name)}</td><td class="r n">${have ? fmt(have) : '0'}</td>
+        <td class="r n">${r.sells ? `${cr(r.sells.price)} Cr` : '–'}</td><td class="r n">${r.sells ? fmt(r.sells.amount) : '–'}</td>
+        ${box(r.sells, 'buy', r.sells?.amount ?? 0, have)}
+        <td class="r n">${r.buys ? `${cr(r.buys.price)} Cr` : '–'}</td><td class="r n">${r.buys ? fmt(r.buys.amount) : '–'}</td>
+        ${box(r.buys, 'sell', Math.min(r.buys?.amount ?? 0, have), have)}
       </tr>`;
     }).join(''));
     const used = hold?.capacity ? hold.capacity - hold.free : 0;
     setHTML($('hold-card'), `<h2 class="h">YOUR HOLD</h2>
       ${hold?.capacity ? `<div class="lbl">${fmt(used)} / ${fmt(hold.capacity)} m³ used</div><div class="mbar"><i style="width:${Math.min(100, used / hold.capacity * 100)}%"></i></div>` : ''}
-      <ol class="list">${(hold?.cargo ?? []).sort((a, b) => b.amount - a.amount).map((c) => `<li><span class="t">${esc(c.name)}</span><span class="d n">${fmt(c.amount)}</span></li>`).join('') || `<li class="empty">${hold ? 'Hold empty.' : 'Live from the game with Vantage Link 8.'}</li>`}</ol>`);
-    setHTML($('inventory'), (hold?.inventory ?? []).sort((a, b) => a.name.localeCompare(b.name)).map((c) => `<li><span class="t">${esc(c.name)}</span><span class="d n">${fmt(c.amount)}</span></li>`).join('') || `<li class="empty">${hold ? 'Nothing carried.' : 'Live from the game with Vantage Link 8.'}</li>`);
+      <ol class="list">${(hold?.cargo ?? []).sort((a, b) => b.amount - a.amount).map((c) => `<li><span class="t">${esc(c.name)}</span><span class="d n">${fmt(c.amount)}</span></li>`).join('') || `<li class="empty">${hold ? 'Hold empty.' : 'Live from the game with Vantage Link 9.'}</li>`}</ol>`);
+    setHTML($('inventory'), (hold?.inventory ?? []).sort((a, b) => a.name.localeCompare(b.name)).map((c) => `<li><span class="t">${esc(c.name)}</span><span class="d n">${fmt(c.amount)}</span></li>`).join('') || `<li class="empty">${hold ? 'Nothing carried.' : 'Live from the game with Vantage Link 9.'}</li>`);
   }
 
   document.addEventListener('vantage-info', (e) => {

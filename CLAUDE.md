@@ -177,6 +177,16 @@ affiliated with Egosoft.
     files, so new files should be fine), whether ffi `fopen` works (the `VANTAGE|lua|8|file=yes|...` line says), and
     every line's fields. Pages: MISSIONS (offers with ACCEPT, your missions with objective/progress/time) and STATION
     (docked station's wares with BUY/SELL, MAX; your hold and inventory).
+- **Commands in, v9** (2026-12-16): seen in game, v8's mission, offer, docked, ware and hold lines all arrive, but
+  X4 blocks ffi `fopen` ("Access to FFI function 'fopen' is restricted!"), so ACCEPT/BUY got no answer. The game's
+  Lua has no paste or file read (only `CopyToClipboard`). v9 tries `io.open`, then `require("extensions.vantage_link.inbox")`
+  (clearing `package.loaded` each time) of `inbox.lua`, which the deck writes next to `inbox.txt` as
+  `return [==[ lines ]==]`, then fopen; the probe line `VANTAGE|lua|9|io=…|require=…|…` and `VANTAGE|lua|9|inbox=<way>`
+  say which works. Unchecked: whether X4's require reads the file again or caches it. If none works, route B
+  (SirNukes' named pipes) is the fallback. `VANTAGE_INBOX` points a test deck's inbox at a scratch file.
+- **Dropdowns without focus**: a non-focusable window can't open native `<select>` popups, so outside KEYS and
+  Settings tapping one opens the deck's own `.pick-menu` list (ui/tabs.js). STATION shows one row per ware, like
+  the game's trade screen (ship, sell offer, stock, BUY, buy offer, wants, SELL).
 - **Splash** (2026-12-16): RL-Gaming splash on start (black, RL mark `ui/img/rl-mark.png` from the user's RL-WARS, "Gaming",
   2.2 s minimum); the Electron window's background is black so there's no flash.
 - **Backlog (the user's requests):**

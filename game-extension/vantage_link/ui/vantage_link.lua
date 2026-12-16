@@ -1,6 +1,6 @@
--- Vantage Link, Lua part (v8): missions, mission offers and the wares of the station you're docked at, written to
+-- Vantage Link, Lua part (v9): missions, mission offers and the wares of the station you're docked at, written to
 -- X4's log as VANTAGE| lines for the Vantage deck; and the deck's commands (accept a mission, buy, sell), read from
--- extensions/vantage_link/inbox.txt. Written from scratch for RL-Gaming's Vantage. Nothing here leaves your PC.
+-- extensions/vantage_link/inbox.lua (or inbox.txt). Written from scratch for RL-Gaming's Vantage. Nothing here leaves your PC.
 -- The Mission Director part (md/vantage_link.xml) raises "vantage.tick" every second.
 
 local ffi = require("ffi")
@@ -42,18 +42,58 @@ local function guarded(name, fn, ...)
 	if not ok then out("luaerr", name, err) end
 end
 
+-- X4 blocks ffi fopen ("Access to FFI function 'fopen' is restricted"), so the deck also writes its commands as a
+-- Lua file (inbox.lua: return [==[ lines ]==]) that is loaded again with require each time. Whichever way works
+-- first is kept, and said once in a VANTAGE|lua line.
+local INBOX_MODULE = "extensions.vantage_link.inbox"
+local readers = {
+	{ "io", function()
+		if type(io) ~= "table" or not io.open then return nil end
+		local f = io.open(INBOX, "rb")
+		if not f then return nil end
+		local text = f:read("*a")
+		f:close()
+		return text
+	end },
+	{ "require", function()
+		if type(package) == "table" and package.loaded then package.loaded[INBOX_MODULE] = nil end
+		local text = require(INBOX_MODULE)
+		return type(text) == "string" and text or nil
+	end },
+	{ "fopen", function()
+		local f = C.fopen(INBOX, "rb")
+		if f == nil then return nil end
+		local chunks, buf = {}, ffi.new("char[4096]")
+		while true do
+			local n = tonumber(C.fread(buf, 1, 4096, f))
+			if n <= 0 then break end
+			chunks[#chunks + 1] = ffi.string(buf, n)
+			if #chunks > 16 then break end
+		end
+		C.fclose(f)
+		return chunks and table.concat(chunks)
+	end },
+}
+local reader = nil       -- the reader that works
+local readerNotes = {}   -- why the others don't, for the probe line
+
 local function readInbox()
-	local f = C.fopen(INBOX, "rb")
-	if f == nil then return nil end
-	local chunks, buf = {}, ffi.new("char[4096]")
-	while true do
-		local n = tonumber(C.fread(buf, 1, 4096, f))
-		if n <= 0 then break end
-		chunks[#chunks + 1] = ffi.string(buf, n)
-		if #chunks > 16 then break end
+	if reader then
+		local ok, text = pcall(reader[2])
+		if ok then return text end
+		out("luaerr", "inbox-" .. reader[1], text)
+		reader = nil
 	end
-	C.fclose(f)
-	return table.concat(chunks)
+	for _, r in ipairs(readers) do
+		local ok, text = pcall(r[2])
+		if ok and text then
+			reader = r
+			out("lua", 9, "inbox=" .. r[1])
+			return text
+		end
+		readerNotes[r[1]] = ok and "empty" or tostring(text):sub(1, 120)
+	end
+	return nil
 end
 
 local function playerShip()
@@ -164,10 +204,10 @@ end
 
 local function probe()
 	probed = true
-	local fileok = "no"
-	local ok, f = pcall(C.fopen, "extensions/vantage_link/content.xml", "rb")
-	if ok and f ~= nil then fileok = "yes"; C.fclose(f) end
-	out("lua", 8, "file=" .. fileok, "io=" .. type(io), "os=" .. type(os))
+	readInbox()
+	local notes = {}
+	for _, r in ipairs(readers) do notes[#notes + 1] = r[1] .. "=" .. (readerNotes[r[1]] or (reader == r and "yes" or "-")) end
+	out("lua", 9, "io=" .. type(io), "require=" .. type(require), "package=" .. type(package), "loadfile=" .. type(loadfile), table.concat(notes, ";"))
 end
 
 local function onTick()

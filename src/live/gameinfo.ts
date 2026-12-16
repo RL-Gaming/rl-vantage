@@ -4,7 +4,7 @@
  */
 import { EventEmitter } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { LinkLine } from './logtail.ts';
 
 export interface Mission {
@@ -126,6 +126,10 @@ export class Inbox {
 
   private async write(): Promise<void> {
     await mkdir(dirname(this.path), { recursive: true });
-    await writeFile(this.path, this.pending.map((p) => p.line + '\n').join(''));
+    const lines = this.pending.map((p) => p.line + '\n').join('');
+    await writeFile(this.path, lines);
+    // X4 blocks Lua's file reading, but Vantage Link can load a Lua file with require: the same lines as a Lua
+    // string. The lines hold only digits, letters, ':', ' ' and '|' (checked by the server), so no ]==] can appear.
+    await writeFile(join(dirname(this.path), 'inbox.lua'), `return [==[\n${lines}]==]\n`);
   }
 }
