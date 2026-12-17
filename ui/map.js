@@ -107,7 +107,7 @@ function connectLive() {
     const prevSector = live?.ship?.sectorMacro;
     live = JSON.parse(e.data);
     liveAt = Date.now();
-    const here = live.ship?.sectorMacro;
+    const here = live?.ship?.sectorMacro;
     if (follow && here && (view.mode !== 'sector' || view.macro !== here)) showSector(here, live.ship);
     else if (here && here !== prevSector && view.mode === 'galaxy') render();
     else render();

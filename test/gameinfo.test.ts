@@ -112,18 +112,18 @@ test('gameinfo: v13 fleet order answers', () => {
     { what: 'defend', code: 'ABC-123', result: 'ok' }, { what: 'come', code: 'XYZ-9', result: 'noship' }]);
 });
 
-test('snapshot: v13 owned lines carry the order, commander and whether you are aboard', async () => {
+test('snapshot: v13 owned lines carry the order, commander, whether you are aboard and whether it has a captain', async () => {
   const { SnapshotBuilder } = await import('../src/live/snapshot.ts');
   const b = new SnapshotBuilder(10);
   let fleet: { owned: Record<string, unknown>[] } | null = null;
   b.on('fleet', (f) => { fleet = f; });
   for (const l of [
     'VANTAGE|fleet|100',
-    'VANTAGE|owned|ABC-123|Nova Vanguard|ship|100|80|Hatikvah|cluster_01_sector001_macro|10|20|0|ship_arg_s_fighter_01_a_macro|0rad|0rad|0rad|Fly and Wait|Raptor|DEF-456|0',
+    'VANTAGE|owned|ABC-123|Nova Vanguard|ship|100|80|Hatikvah|cluster_01_sector001_macro|10|20|0|ship_arg_s_fighter_01_a_macro|0rad|0rad|0rad|Fly and Wait|Raptor|DEF-456|0|0',
     'VANTAGE|owned|OLD-1|Old Link|ship|100|80|Hatikvah|cluster_01_sector001_macro|10|20|0|ship_arg_s_fighter_01_a_macro|0rad|0rad|0rad',
     'VANTAGE|fleetend|2'
   ]) b.add(parseLine('[=ERROR=] 1.0 ' + l)!);
   const [a, old] = fleet!.owned;
-  assert.deepEqual([a.order, a.commander, a.commanderCode, a.aboard], ['Fly and Wait', 'Raptor', 'DEF-456', false]);
+  assert.deepEqual([a.order, a.commander, a.commanderCode, a.aboard, a.pilot], ['Fly and Wait', 'Raptor', 'DEF-456', false, false]);
   assert.equal(old.order, undefined);
 });

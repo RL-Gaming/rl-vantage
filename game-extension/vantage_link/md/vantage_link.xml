@@ -140,7 +140,7 @@
     <library name="ReportOwned">
       <actions>
         <create_position name="$p" object="$o" space="$o.sector"/>
-        <debug_text filter="error" text="'VANTAGE|owned|' + $o.idcode + '|' + $o.knownname + '|' + $kind + '|' + $o.hullpercentage + '|' + $o.shieldpercentage + '|' + $o.sector.knownname + '|' + $o.sector.macro.id + '|' + $p.x + '|' + $p.z + '|' + $p.y + '|' + $o.macro.id + '|' + $o.rotation.yaw + '|' + $o.rotation.pitch + '|' + $o.rotation.roll + '|' + (if @$o.order then $o.order.name else '') + '|' + (if @$o.commander then $o.commander.knownname else '') + '|' + (if @$o.commander then $o.commander.idcode else '') + '|' + (if $o == player.ship then 1 else 0)"/>
+        <debug_text filter="error" text="'VANTAGE|owned|' + $o.idcode + '|' + $o.knownname + '|' + $kind + '|' + $o.hullpercentage + '|' + $o.shieldpercentage + '|' + $o.sector.knownname + '|' + $o.sector.macro.id + '|' + $p.x + '|' + $p.z + '|' + $p.y + '|' + $o.macro.id + '|' + $o.rotation.yaw + '|' + $o.rotation.pitch + '|' + $o.rotation.roll + '|' + (if @$o.order then $o.order.name else '') + '|' + (if @$o.commander then $o.commander.knownname else '') + '|' + (if @$o.commander then $o.commander.idcode else '') + '|' + (if $o == player.ship then 1 else 0) + '|' + (if @$o.assignedpilot then 1 else 0)"/>
         <find_ship name="$near" space="$o.sector" multiple="true" recursive="true">
           <match class="class.ship_xs" negate="true"/>
           <match_relation_to faction="faction.player" relation="enemy" comparison="le"/>
@@ -156,7 +156,8 @@
     <!-- v13: fleet orders from the deck. The Lua part reads the deck's "order" command and raises
          AddUITriggeredEvent("VantageLink", <what>, <ship code>); this gives that ship one of X4's own orders, as the
          map's right-click menu does, and answers
-           VANTAGE|ordered|<what>|<code>|ok | notfound | noship | self | unknown -->
+           VANTAGE|ordered|<what>|<code>|ok | notfound | nopilot | noship | self | unknown
+         Owned lines end with |<order name>|<commander name>|<commander code>|<aboard 1/0>|<has a captain 1/0>. -->
     <cue name="Order" instantiate="true">
       <conditions>
         <event_ui_triggered screen="'VantageLink'"/>
@@ -180,6 +181,10 @@
         </do_if>
         <do_elseif value="$s == $me">
           <set_value name="$result" exact="'self'"/>
+        </do_elseif>
+        <!-- A ship without a captain takes the order but never carries it out (it sits on "Assign to new Commander"). -->
+        <do_elseif value="not @$s.assignedpilot">
+          <set_value name="$result" exact="'nopilot'"/>
         </do_elseif>
         <!-- Orders about you: join your fleet, come to you. -->
         <do_elseif value="($what == 'defend' or $what == 'attack' or $what == 'come') and not $me">

@@ -103,7 +103,7 @@ local function readInbox()
 		local ok, text = pcall(r[2])
 		if ok and text then
 			reader = r
-			out("lua", 13, "inbox=" .. r[1])
+			out("lua", 14, "inbox=" .. r[1])
 			return text
 		end
 		readerNotes[r[1]] = ok and "empty" or tostring(text):sub(1, 120)
@@ -289,7 +289,7 @@ local function probe()
 	readInbox()
 	local notes = {}
 	for _, r in ipairs(readers) do notes[#notes + 1] = r[1] .. "=" .. (readerNotes[r[1]] or (reader == r and "yes" or "-")) end
-	out("lua", 13, "io=" .. type(io), "require=" .. type(require), "package=" .. type(package), "loadfile=" .. type(loadfile), table.concat(notes, ";"))
+	out("lua", 14, "io=" .. type(io), "require=" .. type(require), "package=" .. type(package), "loadfile=" .. type(loadfile), table.concat(notes, ";"))
 end
 
 local function onTick()

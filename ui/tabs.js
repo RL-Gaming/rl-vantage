@@ -459,14 +459,15 @@
       ['offers', 'Update trade offers'], ['collect', 'Collect drops'], ['rescue', 'Rescue people in range']]]
   ];
   const ORDER_NAMES = new Map(FLEET_ORDERS.flatMap(([, list]) => list));
-  const ORDER_SAYS = { notfound: 'SHIP NOT FOUND', noship: 'YOU\'RE NOT IN A SHIP', self: 'THAT\'S YOUR SHIP', unknown: 'ORDER NOT KNOWN', bad: 'COULDN\'T SEND' };
-  const orderSaid = new Map(); // ship code -> { text, cls }
+  const ORDER_SAYS = { nopilot: 'No captain: hire one for this ship first', notfound: 'SHIP NOT FOUND', noship: 'YOU\'RE NOT IN A SHIP', self: 'THAT\'S YOUR SHIP', unknown: 'ORDER NOT KNOWN', bad: 'COULDN\'T SEND' };
+  const orderSaid = new Map(); // ship code -> { text, cls, at }; shown for 2 minutes, then the Doing column says it
   const orderSent = new Map(); // seq -> { code, what }
+  const say = (code, text, cls) => orderSaid.set(code, { text, cls, at: Date.now() });
 
   async function sendOrder(code, what) {
     const r = await (await fetch('/api/command', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ verb: 'order', id: code, what }) })).json().catch(() => ({ result: 'error' }));
-    if (r.result === 'sent') { orderSent.set(r.seq, { code, what }); orderSaid.set(code, { text: `${ORDER_NAMES.get(what)} · sent…`, cls: 'amber' }); }
-    else orderSaid.set(code, { text: r.result === 'notlive' ? 'Game not live' : r.result === 'blocked' ? 'Blocked by X4 (Protected UI Mode)' : 'Couldn\'t send', cls: 'red' });
+    if (r.result === 'sent') { orderSent.set(r.seq, { code, what }); say(code, `${ORDER_NAMES.get(what)} · sent…`, 'amber'); }
+    else say(code, r.result === 'notlive' ? 'Game not live' : r.result === 'blocked' ? 'Blocked by X4 (Protected UI Mode)' : 'Couldn\'t send', 'red');
     renderTab();
   }
 
@@ -489,6 +490,12 @@
       const w = document.createElement('div');
       w.className = 'om-note';
       w.textContent = 'Orders need the game running with Vantage Link.';
+      pickMenu.append(w);
+    }
+    if (lo?.pilot === false) {
+      const w = document.createElement('div');
+      w.className = 'om-note';
+      w.textContent = 'This ship has no captain, so it can\'t carry out orders. Hire one for it in game first (a station\'s crew or the Acquire Captain mission).';
       pickMenu.append(w);
     }
     const groups = lo?.commander ? [...FLEET_ORDERS, ['FLEET', [['leave', lo.commanderCode === myShip().code ? 'Leave my fleet' : `Leave ${lo.commander}'s fleet`]]]] : FLEET_ORDERS;
@@ -532,9 +539,10 @@
           // v13 sends the ship's current order in the game's own words; before that, the save's.
           const doing = lo?.order || t.status || 'Idle';
           const chip = you ? '<span class="chip teal">YOU</span>'
+            : lo?.pilot === false ? '<span class="chip red">NO CAPTAIN</span>'
             : danger.has(t.code) ? '<span class="chip red">ENEMY NEAR</span>'
             : `<span class="chip ${/dock/i.test(doing) ? 'amber' : 'blue'}">${esc(doing.toUpperCase())}</span>`;
-          const said = orderSaid.get(t.code);
+          const said = Date.now() - (orderSaid.get(t.code)?.at ?? 0) < 120_000 ? orderSaid.get(t.code) : null;
           const withYou = lo?.commanderCode && lo.commanderCode === flying;
           const cargo = t.cargo.length ? `${fmt(t.cargo.reduce((a, c) => a + c.amount, 0))}<div class="sub">${esc(t.cargo[0].name)}${t.cargo.length > 1 ? ` +${t.cargo.length - 1}` : ''}</div>` : '<span class="muted">–</span>';
           const pos = lo ? { x: lo.x, z: lo.z } : t.pos;
@@ -838,10 +846,11 @@
       // The Lua part passed the order on ("sent"); the game's answer follows as 'ordered'.
       const o = orderSent.get(data.seq);
       orderSent.delete(data.seq);
-      if (data.result !== 'sent') orderSaid.set(o.code, { text: ORDER_SAYS[data.result] ?? data.result.toUpperCase(), cls: 'red' });
+      if (data.result !== 'sent') say(o.code, ORDER_SAYS[data.result] ?? data.result.toUpperCase(), 'red');
     }
     else if (kind === 'ordered') {
-      orderSaid.set(data.code, data.result === 'ok' ? { text: `${ORDER_NAMES.get(data.what) ?? data.what} · given`, cls: 'teal' } : { text: ORDER_SAYS[data.result] ?? data.result.toUpperCase(), cls: 'red' });
+      if (data.result === 'ok') say(data.code, `${ORDER_NAMES.get(data.what) ?? data.what} · order given`, 'teal');
+      else say(data.code, ORDER_SAYS[data.result] ?? data.result.toUpperCase(), 'red');
       if (tab === 'FLEET') renderTab();
     }
     else if (kind === 'done') {

@@ -242,9 +242,11 @@ affiliated with Egosoft.
   `Wait`; come = `MoveWait` to you; stop = `Wait`; patrol = `Patrol` its sector; explore `Explore`, offers `ExploreUpdate`,
   collect `CollectDropsInRadius`, fight `AttackInRange`, rescue `RescueInRange` around where it is. Answers
   `VANTAGE|ordered|<what>|<code>|ok|notfound|noship|self|unknown` (SSE `ordered`). `owned` lines add the current order's
-  name, commander name and code, and aboard (1/0); FLEET's Doing column uses them. Unchecked in game: all of it,
-  especially whether MD sees Lua's AddUITriggeredEvent from an extension and whether `cancel_all_orders` + immediate
-  orders behave like the map's.
+  name, commander name and code, and aboard (1/0); FLEET's Doing column uses them. Seen in game (2026-12-17): the
+  hand-over works (`ordered|defend|…|ok`), but a ship with no captain takes AssignCommander and sits on "Assign to new
+  Commander" for good. v14 answers `nopilot` (checks `assignedpilot`) and adds has-captain (1/0) to `owned` lines;
+  FLEET shows NO CAPTAIN. Order notes on a row last 2 minutes, then the live Doing column says it. Still unchecked: the
+  other orders, and whether `cancel_all_orders` + immediate orders behave like the map's.
 - **Dropdowns without focus**: a non-focusable window can't open native `<select>` popups, so outside KEYS and
   Settings tapping one opens the deck's own `.pick-menu` list (ui/tabs.js). STATION shows one row per ware, like
   the game's trade screen (ship, sell offer, stock, BUY, buy offer, wants, SELL).
