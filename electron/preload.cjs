@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('vantageApp', {
   setZoom: (factor) => ipcRenderer.invoke('vantage:zoom', factor),
   checkForUpdates: () => ipcRenderer.invoke('vantage:check'),
   installUpdate: () => ipcRenderer.invoke('vantage:install'),
+  problem: (action) => ipcRenderer.invoke('vantage:problem', action),
   wantFocus: (want) => ipcRenderer.send('vantage:wantFocus', Boolean(want)),
   onUpdate: (cb) => ipcRenderer.on('vantage:update', (_e, u) => cb(u))
 });

@@ -11,7 +11,7 @@
 //   move it to a screen or quit. The KEYS tab and Settings turn focus back on while open.
 
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, safeStorage, screen, shell, Tray } from 'electron';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, release as osRelease } from 'node:os';
 import { deflateSync } from 'node:zlib';
 import { join, dirname } from 'node:path';
@@ -20,8 +20,9 @@ import updaterPkg from 'electron-updater';
 
 const { autoUpdater } = updaterPkg;
 const HERE = dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.VANTAGE_PORT ?? 8765);
-const DECK_URL = `http://127.0.0.1:${PORT}/`;
+// The deck's port: 8765, unless another program holds it (then the next free one; see startServer).
+let PORT = Number(process.env.VANTAGE_PORT ?? 8765);
+let DECK_URL = `http://127.0.0.1:${PORT}/`;
 const PKG = JSON.parse(readFileSync(join(HERE, '..', 'package.json'), 'utf8'));
 
 // One copy at a time: a second start just brings the first one forward.
@@ -39,6 +40,24 @@ const saveSettings = () => { try { writeFileSync(SETTINGS_FILE, JSON.stringify(s
 // which in exclusive full screen then minimised. The window fills its screen now, so there's nothing to drag: turn
 // it on once for everyone; the player can still turn it off in Settings.
 if (!settings.focusV2) { settings.noFocus = true; settings.focusV2 = true; saveSettings(); }
+
+// ---- log: what happened at start and what went wrong, kept on this PC (never sent) ----------------
+
+/** Paths with the Windows user folder replaced by ~, so a log or report doesn't carry the player's username. */
+const scrub = (text) => String(text).split(homedir()).join('~').split(homedir().replace(/\\/g, '/')).join('~');
+const LOG_FILE = join(app.getPath('userData'), 'vantage.log');
+try { if (statSync(LOG_FILE).size > 1_000_000) renameSync(LOG_FILE, join(app.getPath('userData'), 'vantage.old.log')); } catch { /* no log yet */ }
+function log(...parts) {
+  const text = parts.map((p) => (p instanceof Error ? p.stack ?? p.message : typeof p === 'string' ? p : JSON.stringify(p))).join(' ');
+  try { mkdirSync(dirname(LOG_FILE), { recursive: true }); appendFileSync(LOG_FILE, `${new Date().toISOString()} ${scrub(text)}\n`); } catch { /* read-only disk */ }
+}
+process.on('uncaughtException', (e) => log('main process error:', e));
+process.on('unhandledRejection', (e) => log('main process rejection:', e instanceof Error ? e : String(e)));
+log(`---- Vantage ${app.getVersion()}${app.isPackaged ? '' : ' (from source)'} · Windows ${osRelease()} · graphics acceleration ${settings.noGpu ? 'off' : 'on'}`);
+
+// Some graphics drivers leave Chromium's window black. After the graphics process crashes once, Vantage starts
+// without hardware acceleration from then on (tray menu → Graphics acceleration turns it back on).
+if (settings.noGpu) app.disableHardwareAcceleration();
 
 // ---- window -----------------------------------------------------------------------------------
 
@@ -152,6 +171,10 @@ function buildTray() {
     { label: 'Show Vantage', click: bringBack },
     { label: 'Move to screen', submenu: displays().map((d) => ({ label: `Screen ${d.n} · ${d.width}×${d.height}${d.primary ? ' · main' : ''}`, type: 'radio', checked: d.current, click: () => moveToDisplay(d.id) })) },
     { type: 'separator' },
+    // A black window on some graphics drivers: turning acceleration off (Vantage restarts) usually fixes it.
+    { label: 'Graphics acceleration', type: 'checkbox', checked: !settings.noGpu, click: () => { settings.noGpu = !settings.noGpu; saveSettings(); log(`graphics acceleration turned ${settings.noGpu ? 'off' : 'on'} from the tray`); app.relaunch(); app.exit(0); } },
+    { label: 'Open log folder', click: () => shell.showItemInFolder(LOG_FILE) },
+    { type: 'separator' },
     { label: 'Quit Vantage', click: () => app.quit() }
   ]));
 }
@@ -170,8 +193,10 @@ function createWindow() {
   });
   applyFocusable();
   win.once('ready-to-show', () => { fill(); win.show(); });
-  void win.loadURL(DECK_URL);
   win.on('closed', () => { win = null; focusable = null; });
+  watchPage(win);
+  if (problem) showProblem(problem.what, problem.detail);
+  else void win.loadURL(DECK_URL).catch(() => { /* reported through did-fail-load */ });
 
   // Links to the web (help pages, the release page) open in the normal browser, never inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -180,6 +205,109 @@ function createWindow() {
   });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(DECK_URL)) e.preventDefault(); });
 }
+
+// ---- never a silent black window: log what the page does, and say what went wrong ---------------
+
+/** Set when the deck can't be shown; the window then shows electron/problem.html instead. */
+let problem = null;
+let pageErrors = 0;
+let lastCrash = 0;
+
+function showProblem(what, detail = '') {
+  problem = { what, detail: scrub(String(detail)).slice(0, 600) };
+  log('showing the problem page:', what, problem.detail);
+  if (!win) return;
+  void win.loadFile(join(HERE, 'problem.html'), { query: { what, detail: problem.detail, log: scrub(LOG_FILE), gpu: settings.noGpu ? 'off' : 'on' } }).catch(() => null);
+  // The window may never have painted (that's how it went black): show it now.
+  fill();
+  win.show();
+}
+
+function watchPage(w) {
+  const wc = w.webContents;
+  const onDeck = () => wc.getURL().startsWith(DECK_URL);
+  let loaded = false;
+  // A deck that never finishes loading (server stuck) gets the problem page after 30 s rather than a black screen.
+  const slow = setTimeout(() => { if (!loaded && !problem && win === w) showProblem('slow', `No answer from the deck at ${DECK_URL} after 30 s.`); }, 30_000);
+  wc.on('did-finish-load', () => {
+    if (!onDeck()) return;
+    loaded = true;
+    clearTimeout(slow);
+    log('deck page loaded');
+    // Graphics status (known only once something has been drawn), for black-window reports.
+    try { const g = app.getGPUFeatureStatus(); log(`graphics: compositing ${g.gpu_compositing}, 2D canvas ${g['2d_canvas']}, WebGL ${g.webgl}`); } catch { /* older Electron */ }
+  });
+  wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
+    if (!isMainFrame || code === -3 /* aborted by a newer load */) return;
+    log('page failed to load:', url, desc, code);
+    if (String(url).startsWith(DECK_URL)) { clearTimeout(slow); showProblem('load', `${desc} (${code}) loading ${url}`); }
+  });
+  // The page crashed or was killed: reload once; a second crash within a minute shows the problem page.
+  wc.on('render-process-gone', (_e, d) => {
+    log('page process gone:', d.reason, `exit ${d.exitCode}`);
+    if (d.reason === 'clean-exit' || win !== w || problem) return;
+    const again = Date.now() - lastCrash < 60_000;
+    lastCrash = Date.now();
+    if (again) showProblem('crash', `The deck page stopped (${d.reason}).`);
+    else void wc.loadURL(DECK_URL).catch(() => null);
+  });
+  wc.on('unresponsive', () => log('page not responding'));
+  wc.on('responsive', () => log('page responding again'));
+  // The page's own errors go to the log too (at most 200 a run, so a repeating one can't fill the disk).
+  wc.on('console-message', (e, level, message, line, source) => {
+    const lvl = e?.level ?? level;
+    if ((lvl === 'error' || lvl === 3) && pageErrors++ < 200) log('page error:', e?.message ?? message, `(${e?.sourceId ?? source}:${e?.lineNumber ?? line})`);
+  });
+}
+
+// The graphics process crashed while starting: the usual cause of a black Chromium window. Start again without
+// acceleration. (Later crashes, after sleep for instance, Chromium recovers from by itself.)
+const STARTED = Date.now();
+app.on('child-process-gone', (_e, d) => {
+  log('child process gone:', d.type, d.reason, `exit ${d.exitCode}`);
+  if (d.type === 'GPU' && d.reason !== 'clean-exit' && !settings.noGpu && Date.now() - STARTED < 120_000) {
+    settings.noGpu = true;
+    saveSettings();
+    log('graphics process crashed: restarting without graphics acceleration');
+    app.relaunch();
+    app.exit(0);
+  }
+});
+
+/** Is the program answering on this port a Vantage deck? */
+async function isDeck(port) {
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/status`, { signal: AbortSignal.timeout(2500) });
+    const j = await r.json();
+    return Boolean(j) && typeof j === 'object' && 'live' in j;
+  } catch { return false; }
+}
+
+/** Start the deck server on 8765, or use the deck already there; if another program holds 8765, use the next free port. */
+async function startServer() {
+  const { startDeckServer } = await import('../src/server/server.ts');
+  for (let port = PORT; port < PORT + 20; port++) {
+    process.env.VANTAGE_PORT = String(port);
+    try {
+      await startDeckServer(port);
+      log(`deck server started on port ${port}`);
+      return port;
+    } catch (e) {
+      if (e?.code !== 'EADDRINUSE') throw e;
+      // Port taken: most likely a deck started with "npm run deck" (or Vantage itself); show that one.
+      if (await isDeck(port)) { log(`port ${port} already has a Vantage deck: using it`); return port; }
+      log(`port ${port} is taken by another program: trying ${port + 1}`);
+    }
+  }
+  throw new Error(`No free port between ${PORT} and ${PORT + 19}.`);
+}
+
+ipcMain.handle('vantage:problem', (_e, action) => {
+  if (action === 'log') shell.showItemInFolder(LOG_FILE);
+  else if (action === 'retry') { app.relaunch(); app.exit(0); }
+  else if (action === 'nogpu') { settings.noGpu = true; saveSettings(); app.relaunch(); app.exit(0); }
+  else if (action === 'quit') app.quit();
+});
 
 // ---- updates ----------------------------------------------------------------------------------
 
@@ -255,9 +383,6 @@ ipcMain.handle('vantage:pickFolder', async (_e, title, start) => {
 // ---- bug reports: only sent when the player presses SEND -------------------------------------------
 
 const repo = () => [].concat(PKG.build?.publish ?? [])[0] ?? {};
-/** Paths with the Windows user folder replaced by ~, so a report doesn't carry the player's username. */
-const scrub = (text) => String(text).split(homedir()).join('~').split(homedir().replace(/\\/g, '/')).join('~');
-
 /** The report as it will be sent: the player's words plus the app's own details. Shown to them before sending. */
 async function reportText(what, steps) {
   let status = {};
@@ -333,13 +458,14 @@ ipcMain.on('vantage:wantFocus', (_e, want) => {
 app.on('second-instance', bringBack);
 
 app.whenReady().then(async () => {
-  process.env.VANTAGE_PORT = String(PORT);
+  const shown = screen.getAllDisplays().map((d) => `${d.size.width}x${d.size.height}@${d.scaleFactor}`).join(', ');
+  log(`screens: ${shown} · Vantage on ${targetDisplay().size.width}x${targetDisplay().size.height} · settings: no-focus ${settings.noFocus}, on top ${settings.onTop}`);
   try {
-    const { startDeckServer } = await import('../src/server/server.ts');
-    await startDeckServer(PORT);
+    PORT = await startServer();
+    DECK_URL = `http://127.0.0.1:${PORT}/`;
   } catch (e) {
-    // Port taken: most likely a deck started with "npm run deck"; show that one.
-    if (e?.code !== 'EADDRINUSE') console.error('Deck server failed:', e);
+    log('deck server failed:', e);
+    problem = { what: 'server', detail: scrub(String(e?.message ?? e)).slice(0, 600) };
   }
   createWindow();
   buildTray();

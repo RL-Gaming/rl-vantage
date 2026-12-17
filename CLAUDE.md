@@ -160,6 +160,13 @@ affiliated with Egosoft.
     `vantage-look` event), size (Electron `setZoomFactor` through `vantageApp.setZoom`; untested in the app), tabs on
     the bar, cockpit panel pages and key banks to show. Not done from the design: right-click a tab into its own window.
   - Unsigned: Windows SmartScreen warns on first install. No app icon yet.
+  - Never a silent black window (0.1.22, after a player reported black after the splash; cause unknown): the app
+    logs to `%APPDATA%\rl-vantage\vantage.log` (start, screens, port, page errors, crashes, graphics status; ~ for
+    the user folder; never sent). If 8765 belongs to another program it uses the next free port (an existing Vantage
+    deck there is reused). Server failure, page load failure, a page not loaded in 30 s, or two page crashes in a
+    minute show `electron/problem.html` (TRY AGAIN, START WITHOUT GRAPHICS ACCELERATION, OPEN LOG FOLDER, QUIT). A GPU
+    process crash in the first 2 min sets `noGpu` and restarts without acceleration; the tray has a Graphics
+    acceleration toggle and Open log folder.
 - **Demo mode** (2026-12-16): `demo/session.txt` is ~6 min of Vantage Link lines recorded in game (shipped via
   `build.files`). `src/live/demo.ts` plays it at the recorded pace in a loop through its own `SnapshotBuilder`;
   `DeckState` starts it after 8 s with no game lines (5 min once the game has sent some, so a pause doesn't bring it

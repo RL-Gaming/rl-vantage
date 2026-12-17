@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Vantage</title>
+<!-- Shown by the desktop app instead of a black window when the deck can't start or load. -->
+<style>
+  html, body { margin: 0; height: 100%; background: #0B0F14; color: #D7E0EA; font: 15px/1.55 'Segoe UI', sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; }
+  .box { width: min(760px, 90vw); background: #111821; border: 1px solid #1F2A36; border-top: 3px solid #F2B33D; padding: 28px 32px; }
+  h1 { margin: 0 0 6px; font: 600 22px/1.2 'Bahnschrift', 'Segoe UI', sans-serif; letter-spacing: .14em; color: #F2B33D; }
+  p { margin: 10px 0; }
+  .muted { color: #8D9BAA; }
+  code { font: 13px Consolas, monospace; background: #0B0F14; border: 1px solid #1F2A36; padding: 2px 6px; user-select: all; word-break: break-all; }
+  pre { font: 13px/1.4 Consolas, monospace; background: #0B0F14; border: 1px solid #1F2A36; padding: 10px 12px; white-space: pre-wrap; word-break: break-word; color: #FF7A6B; max-height: 160px; overflow: auto; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+  button { font: 600 13px 'Bahnschrift', 'Segoe UI', sans-serif; letter-spacing: .12em; padding: 12px 18px; background: #0B0F14; color: #D7E0EA; border: 1px solid #1F2A36; cursor: pointer; }
+  button:hover { border-color: #3DDBC3; }
+  button.main { background: #3DDBC3; color: #0B0F14; border-color: #3DDBC3; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1 id="title">VANTAGE COULDN'T START</h1>
+  <p id="what"></p>
+  <pre id="detail" hidden></pre>
+  <p class="muted">What happened is written to <code id="log"></code>. If this keeps happening, please send that file with a bug report on GitHub (RL-Gaming/rl-vantage → Issues), or post it where you found Vantage.</p>
+  <div class="row">
+    <button type="button" class="main" data-do="retry">TRY AGAIN</button>
+    <button type="button" data-do="nogpu" id="nogpu">START WITHOUT GRAPHICS ACCELERATION</button>
+    <button type="button" data-do="log">OPEN LOG FOLDER</button>
+    <button type="button" data-do="quit">QUIT</button>
+  </div>
+</div>
+<script>
+  var q = new URLSearchParams(location.search);
+  var SAYS = {
+    server: "Vantage's deck server didn't start.",
+    load: "The deck page didn't load.",
+    slow: "The deck page didn't load in 30 seconds.",
+    crash: "The deck page stopped twice in a minute. Graphics drivers are the usual cause: try starting without graphics acceleration."
+  };
+  document.getElementById('what').textContent = SAYS[q.get('what')] || 'Something went wrong while starting.';
+  if (q.get('detail')) { var d = document.getElementById('detail'); d.textContent = q.get('detail'); d.hidden = false; }
+  document.getElementById('log').textContent = q.get('log') || 'vantage.log';
+  if (q.get('gpu') === 'off') document.getElementById('nogpu').hidden = true;
+  document.querySelectorAll('button[data-do]').forEach(function (b) {
+    b.addEventListener('click', function () { if (window.vantageApp) window.vantageApp.problem(b.dataset.do); });
+  });
+</script>
+</body>
+</html>

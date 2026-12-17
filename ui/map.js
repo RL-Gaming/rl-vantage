@@ -225,7 +225,8 @@ function render() {
   if (three) {
     window.Map3D.update(sectorModel(view.macro), { key: view.key, focus: view.focus, follow });
   } else {
-    svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+    // An empty galaxy (game files not found yet) has no bounds: keep the last good view box.
+    if ([vb.x, vb.y, vb.w, vb.h].every(Number.isFinite)) svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
     svg.innerHTML = view.mode === 'galaxy' ? drawGalaxy() : drawSector(view.macro);
   }
   $('btn-3d').setAttribute('aria-pressed', String(!!three));
