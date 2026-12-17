@@ -31,7 +31,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 // ---- settings (in the app's own data folder) -------------------------------------------------
 
 const SETTINGS_FILE = join(app.getPath('userData'), 'vantage-settings.json');
-const DEFAULTS = { autoUpdate: true, noFocus: true, mouseBack: true, onTop: true, screen: null, githubToken: null };
+const DEFAULTS = { autoUpdate: true, noFocus: true, mouseBack: true, onTop: true, screen: null, githubToken: null, windowed: false, windowBounds: null };
 let settings = { ...DEFAULTS };
 try { settings = { ...DEFAULTS, ...JSON.parse(readFileSync(SETTINGS_FILE, 'utf8')) }; } catch { /* first run */ }
 delete settings.keepGameFocus; // 0.1.0 had this on by default, which made the window impossible to drag
@@ -69,7 +69,8 @@ let pageWantsFocus = false;
 let focusable = null;
 function applyFocusable() {
   if (!win) return;
-  const want = !settings.noFocus || pageWantsFocus;
+  // A window (not full screen) must take focus: Windows won't drag, resize or give a taskbar button to one that can't.
+  const want = settings.windowed || !settings.noFocus || pageWantsFocus;
   if (want === focusable) return;
   const wasFocusable = focusable;
   focusable = want;
@@ -95,12 +96,28 @@ function displays() {
     .map((d, i) => ({ id: d.id, n: i + 1, width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor), primary: d.id === primary, current: d.id === here }));
 }
 
-/** Fill the whole of Vantage's screen (taskbar included, like a full-screen game). */
+/** Full screen: fill the whole of Vantage's screen (taskbar included, like a full-screen game). In a window: keep
+ * its place and size, but bring it back onto a screen if it's off every one (a screen unplugged). */
 function fill() {
   if (!win) return;
   if (win.isMinimized()) win.restore();
-  win.setBounds(targetDisplay().bounds);
+  if (!settings.windowed) win.setBounds(targetDisplay().bounds);
+  else if (!onAScreen(win.getBounds())) win.setBounds(windowBounds());
   applyOnTop();
+}
+
+/** True if a good part of these bounds (a title bar's worth) is on some screen. */
+function onAScreen(b) {
+  return screen.getAllDisplays().some(({ workArea: a }) => Math.min(b.x + b.width, a.x + a.width) - Math.max(b.x, a.x) >= 120 && Math.min(b.y + 40, a.y + a.height) - Math.max(b.y, a.y) >= 30);
+}
+
+/** Where the window goes in window mode: where it was left, or the deck's own 1920×720 shape in the middle of its screen. */
+function windowBounds() {
+  const saved = settings.windowBounds;
+  if (saved && onAScreen(saved)) return saved;
+  const a = targetDisplay().workArea;
+  const width = Math.min(1920, a.width), height = Math.min(Math.max(720, Math.round(width * 0.375)), a.height);
+  return { x: Math.round(a.x + (a.width - width) / 2), y: Math.round(a.y + (a.height - height) / 2), width, height };
 }
 
 /** Stay above Windows' taskbar (and other windows) on the deck's screen, so it keeps the whole screen while X4 has focus. */
@@ -119,6 +136,13 @@ setInterval(() => {
 function moveToDisplay(id) {
   if (!screen.getAllDisplays().some((d) => d.id === id)) return;
   settings.screen = id;
+  // In a window: the same size, in the middle of that screen.
+  if (settings.windowed && win) {
+    const a = targetDisplay().workArea, b = win.getNormalBounds();
+    const width = Math.min(b.width, a.width), height = Math.min(b.height, a.height);
+    settings.windowBounds = { x: Math.round(a.x + (a.width - width) / 2), y: Math.round(a.y + (a.height - height) / 2), width, height };
+    win.setBounds(settings.windowBounds);
+  }
   saveSettings();
   fill();
   bringBack();
@@ -197,22 +221,40 @@ function buildTray() {
 }
 
 function createWindow() {
+  const windowed = Boolean(settings.windowed);
   win = new BrowserWindow({
-    ...targetDisplay().bounds,
-    frame: false,
-    resizable: false,
-    maximizable: false,
+    // Full screen (the default): no frame, filling one screen. Window: Windows' own frame, so it can be dragged,
+    // resized, maximised and found on the taskbar.
+    ...(windowed ? windowBounds() : targetDisplay().bounds),
+    frame: windowed,
+    resizable: windowed,
+    maximizable: windowed,
+    minWidth: windowed ? 800 : undefined,
+    minHeight: windowed ? 400 : undefined,
     fullscreenable: false,
     backgroundColor: '#000000',
     title: 'Vantage',
     show: false,
     webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, sandbox: true }
   });
+  const w = win;
+  if (windowed) w.removeMenu();
+  focusable = null;
   applyFocusable();
-  win.once('ready-to-show', () => { fill(); win.show(); });
-  win.on('closed', () => { win = null; focusable = null; });
-  // Windows minimising it some other way (Win+D, Win+M) would leave the same grey stub: hide it instead.
-  win.on('minimize', () => hideToTray());
+  w.once('ready-to-show', () => { fill(); w.show(); });
+  w.on('closed', () => { if (win === w) { win = null; focusable = null; } });
+  // Full screen: Windows minimising it some other way (Win+D, Win+M) would leave the same grey stub: hide it
+  // instead. A window has a taskbar button, so it minimises normally.
+  w.on('minimize', () => { if (!settings.windowed) hideToTray(); });
+  // Remember where the window was left (its normal size, not maximised).
+  let saveTimer = null;
+  const keepBounds = () => {
+    if (!settings.windowed) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { if (win === w && !w.isMinimized()) { settings.windowBounds = w.getNormalBounds(); saveSettings(); } }, 600);
+  };
+  w.on('move', keepBounds);
+  w.on('resize', keepBounds);
   watchPage(win);
   if (problem) showProblem(problem.what, problem.detail);
   else void win.loadURL(DECK_URL).catch(() => { /* reported through did-fail-load */ });
@@ -407,7 +449,7 @@ function checkForUpdates() {
 
 // ---- page bridge ------------------------------------------------------------------------------
 
-const pageSettings = () => ({ autoUpdate: settings.autoUpdate, noFocus: settings.noFocus, mouseBack: settings.mouseBack, onTop: settings.onTop, hasToken: Boolean(settings.githubToken) });
+const pageSettings = () => ({ autoUpdate: settings.autoUpdate, noFocus: settings.noFocus, mouseBack: settings.mouseBack, onTop: settings.onTop, windowed: Boolean(settings.windowed), hasToken: Boolean(settings.githubToken) });
 ipcMain.handle('vantage:info', () => ({ version: app.getVersion(), packaged: app.isPackaged, settings: pageSettings(), update }));
 // The token goes one way only: the page can set or clear it, never read it back.
 ipcMain.handle('vantage:setToken', (_e, token) => {
@@ -419,6 +461,14 @@ ipcMain.handle('vantage:setToken', (_e, token) => {
   return { ok: true, settings: pageSettings() };
 });
 ipcMain.handle('vantage:set', (_e, key, value) => {
+  if (key === 'windowed' && Boolean(value) !== Boolean(settings.windowed)) {
+    settings.windowed = Boolean(value);
+    saveSettings();
+    log(`switched to ${settings.windowed ? 'a window' : 'full screen'}`);
+    // The frame can't change on an open window: open a new one (the page comes back on the same tab).
+    setTimeout(recreateWindow, 150);
+    return pageSettings();
+  }
   if (key === 'autoUpdate' || key === 'noFocus' || key === 'mouseBack' || key === 'onTop') {
     settings[key] = Boolean(value);
     saveSettings();
@@ -488,7 +538,7 @@ ipcMain.handle('vantage:reportSave', async (_e, title, what, steps) => {
 
 ipcMain.handle('vantage:quit', () => { setImmediate(() => app.quit()); });
 // The deck's minimise button tucks it away by the clock (see hideToTray).
-ipcMain.handle('vantage:minimize', () => hideToTray());
+ipcMain.handle('vantage:minimize', () => (settings.windowed ? win?.minimize() : hideToTray()));
 // Settings → Look and layout → size: zoom the whole page, so the maps and touch areas scale with it.
 ipcMain.handle('vantage:zoom', (_e, factor) => {
   const f = Number(factor);
@@ -529,4 +579,16 @@ app.whenReady().then(async () => {
   if (settings.autoUpdate) setTimeout(checkForUpdates, 5000);
 });
 
-app.on('window-all-closed', () => app.quit());
+/** Swap the window for a new one (full screen ⇄ window). */
+let recreating = false;
+function recreateWindow() {
+  const old = win;
+  recreating = true;
+  win = null;
+  focusable = null;
+  createWindow();
+  old?.destroy();
+  setTimeout(() => { recreating = false; }, 1000);
+}
+
+app.on('window-all-closed', () => { if (!recreating) app.quit(); });

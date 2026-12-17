@@ -135,6 +135,11 @@ affiliated with Egosoft.
     Header has minimise and a close ✕ that needs two taps within 3 s. Minimise hides the window to the tray
     (`hideToTray`, also on Win+D/Win+M): a non-focusable window has no taskbar button, so a real minimise left a grey
     stub in the bottom-left that couldn't be clicked back (seen by a player).
+  - Window mode (0.1.24, Settings → Deck window → FULL SCREEN / WINDOW; `settings.windowed`, default full screen):
+    Windows' own frame, resizable (min 800×400), taskbar button, normal minimise; place and size kept in
+    `settings.windowBounds` (first time: 1920×720 in the middle of its screen; back on a screen if it's off every
+    one). Always focusable (Windows won't drag a non-focusable window), so X4 should run borderless; noFocus is
+    ignored there and the header's own minimise/close are hidden. Switching recreates the window (`recreateWindow`).
     `onTop` (default on) keeps the window above the taskbar (`setAlwaysOnTop(…, 'screen-saver')`).
   - `setFocusable()` on Windows also deactivates the window, which made X4 in exclusive full screen minimise on
     every tab click: only call it when the value changes. Leaving KEYS/Settings hands focus back to X4

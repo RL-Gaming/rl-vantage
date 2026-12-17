@@ -119,21 +119,31 @@
     if (!screens) void app.displays().then((d) => { screens = d; render(); });
     const list = (screens ?? []).map((d) => `<button type="button" class="screen-b" data-screen="${d.id}" aria-pressed="${d.current}">
         <b>SCREEN ${d.n}</b><small>${d.width} × ${d.height}${d.primary ? ' · MAIN' : ''}</small><small>${d.current ? 'VANTAGE IS HERE' : 'MOVE HERE'}</small></button>`).join('');
+    const win = Boolean(s.windowed);
     return `<section class="set-card">
+        <h3>FULL SCREEN OR WINDOW</h3>
+        <div class="set-row"><span class="set-label">How Vantage shows</span><div class="onoff" role="group">
+          <button type="button" data-set="windowed" data-val="0" aria-pressed="${!win}">FULL SCREEN</button>
+          <button type="button" data-set="windowed" data-val="1" aria-pressed="${win}">WINDOW</button></div></div>
+        <p class="muted">${win
+          ? 'In a window you can drag, resize and maximise Vantage, and it has a button on the taskbar. Touching it makes it the active window, so play X4 in <b>borderless</b> mode: in exclusive full screen X4 minimises when it loses focus.'
+          : 'Full screen fills one screen with no frame, made for a second screen such as a touchscreen. Touching it leaves X4 in front (see below).'}</p>
+      </section>
+      <section class="set-card">
         <h3>WHICH SCREEN</h3>
         <div class="screens">${list || '<span class="muted">Finding your screens…</span>'}</div>
-        <p class="muted">Vantage fills the whole of one screen. Tap another screen to move it there. The Vantage icon by the
+        <p class="muted">${win ? 'Tap a screen to move the window to the middle of it.' : 'Vantage fills the whole of one screen. Tap another screen to move it there.'} The Vantage icon by the
           clock (system tray) can also show it, move it to a screen, or quit.</p>
       </section>
       <section class="set-card">
-        <h3>KEEP THE WHOLE SCREEN</h3>
-        <div class="set-row"><span class="set-label">Stay above the taskbar and other windows on the deck's screen</span>${onOff('onTop', s.onTop)}</div>
+        <h3>${win ? 'STAY IN FRONT' : 'KEEP THE WHOLE SCREEN'}</h3>
+        <div class="set-row"><span class="set-label">${win ? 'Keep the window above other windows, X4 included' : 'Stay above the taskbar and other windows on the deck\'s screen'}</span>${onOff('onTop', s.onTop)}</div>
         <p class="muted">Without this, Windows draws the taskbar over the bottom of the deck while X4 is the active window.
           Turn it off if you want to put other windows over the deck on that screen.</p>
       </section>
       <section class="set-card">
         <h3>DON'T TAKE FOCUS FROM X4</h3>
-        <div class="set-row"><span class="set-label">Touching the deck leaves X4 in front</span>${onOff('noFocus', s.noFocus)}</div>
+        <div class="set-row"><span class="set-label">Touching the deck leaves X4 in front</span>${win ? '<span class="muted">Full screen only</span>' : onOff('noFocus', s.noFocus)}</div>
         <p class="muted">With this on, your taps work but the deck never becomes the active window, so X4 keeps your keyboard,
           mouse and sticks, and in exclusive full screen it doesn't minimise. The KEYS tab, this screen and text boxes
           (search, amounts) take the keyboard only while you type; Enter or Escape hands it back.</p>
@@ -146,8 +156,9 @@
       </section>
       <section class="set-card">
         <h3>WHERE IT OPENS</h3>
-        <p class="muted">Vantage opens full screen on the screen you last chose, on the tab you were on. If that screen isn't
-          plugged in, it opens on the main one. Close it with the ✕ at the top right: tap it twice.</p>
+        <p class="muted">${win
+          ? 'Vantage opens where you left the window, at the size you left it, on the tab you were on. If that screen isn\'t plugged in, it opens in the middle of the main one.'
+          : 'Vantage opens full screen on the screen you last chose, on the tab you were on. If that screen isn\'t plugged in, it opens on the main one. Close it with the ✕ at the top right: tap it twice.'}</p>
       </section>`;
   }
 
@@ -475,7 +486,9 @@
     closeArmed = setTimeout(() => { closeArmed = null; b.classList.remove('armed'); }, 3000);
   });
   $('btn-min').addEventListener('click', () => void app?.minimize());
-  if (app) for (const el of document.querySelectorAll('.app-only')) el.hidden = false;
+  // Minimise and close in the header: full screen only (a window has Windows' own title bar).
+  const showAppButtons = () => { for (const el of document.querySelectorAll('.app-only')) el.hidden = !app || Boolean(info?.settings?.windowed); };
+  showAppButtons();
 
   // ---- first start: what Vantage is, and the terms -----------------------------------------------
 
@@ -508,7 +521,7 @@
   // ---- start ----------------------------------------------------------------------------------
 
   if (app) {
-    void app.info().then((i) => { info = i; renderBadge(); if (!$('settings').hidden) render(); });
+    void app.info().then((i) => { info = i; showAppButtons(); renderBadge(); if (!$('settings').hidden) render(); });
     app.onUpdate((u) => { if (info) info.update = u; renderBadge(); if (!$('settings').hidden) render(); });
   }
 })();
