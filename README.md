@@ -14,6 +14,9 @@ to the game.
 **[⬇ Download Vantage-Setup.exe from the latest release](https://github.com/RL-Gaming/rl-vantage/releases/latest)**
 (under **Assets**), and run it.
 
+- **You only need the `Vantage-Setup-….exe` file.** The others on that page (`.blockmap`, `latest.yml`) are for
+  Vantage's automatic updates: leave them.
+
 - Windows may say it "protected your PC" (Vantage isn't signed yet): click **More info → Run anyway**.
 - Vantage finds X4 and your saves by itself, and puts its small **Vantage Link** game extension into X4 for you.
 - It updates itself from then on.

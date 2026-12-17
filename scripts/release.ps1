@@ -45,7 +45,7 @@ try {
     $notes = @"
 ## Install: 2 steps
 
-**1. Download ``Vantage-Setup-$version.exe`` below (Assets) and run it.**
+**1. Download ``Vantage-Setup-$version.exe`` below (Assets) and run it.** That's the only file you need: the others (``.blockmap``, ``latest.yml``) are for Vantage's automatic updates.
 If Windows says it protected your PC, click **More info -> Run anyway**. Vantage finds X4 and puts its Vantage Link extension into the game for you.
 
 **2. In Steam: right-click X4: Foundations -> Properties -> General -> Launch options, and add:**
