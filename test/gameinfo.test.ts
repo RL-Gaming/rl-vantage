@@ -127,3 +127,12 @@ test('snapshot: v13 owned lines carry the order, commander, whether you are aboa
   assert.deepEqual([a.order, a.commander, a.commanderCode, a.aboard, a.pilot], ['Fly and Wait', 'Raptor', 'DEF-456', false, false]);
   assert.equal(old.order, undefined);
 });
+
+test('gameinfo: v15 route answers', () => {
+  const b = new GameInfoBuilder();
+  const got: unknown[] = [];
+  b.on('routed', (r) => { const { at, ...rest } = r as { at: number }; got.push(rest); });
+  b.add(parseLine('[=ERROR=] 3.0 VANTAGE|routed|KQP-221|ok|ARG Wharf')!);
+  b.add(parseLine('[=ERROR=] 3.0 Context:md.VantageLink.Route<inst:1>: VANTAGE|routed|ZZZ-1|notfound')!);
+  assert.deepEqual(got, [{ code: 'KQP-221', result: 'ok', name: 'ARG Wharf' }, { code: 'ZZZ-1', result: 'notfound', name: '' }]);
+});

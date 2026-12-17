@@ -161,6 +161,7 @@
     <cue name="Order" instantiate="true">
       <conditions>
         <event_ui_triggered screen="'VantageLink'"/>
+        <check_value value="event.param2 != 'route'"/>
       </conditions>
       <actions>
         <set_value name="$what" exact="event.param2"/>
@@ -245,6 +246,30 @@
           <set_value name="$result" exact="'unknown'"/>
         </do_else>
         <debug_text filter="error" text="'VANTAGE|ordered|' + $what + '|' + $code + '|' + $result"/>
+      </actions>
+    </cue>
+    <!-- v15: plot a route (set guidance) to a station from the deck's TRADE tab. Lua raises
+         AddUITriggeredEvent("VantageLink", "route", <station code>); this finds the station and hands it back to Lua
+         (vantage.route), which sets guidance as the map's "Plot course" does. Not found: VANTAGE|routed|<code>|notfound -->
+    <cue name="Route" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'VantageLink'" control="'route'"/>
+      </conditions>
+      <actions>
+        <set_value name="$code" exact="event.param3"/>
+        <set_value name="$st" exact="null"/>
+        <find_station name="$all" space="player.galaxy" multiple="true"/>
+        <do_all exact="$all.count" counter="$i">
+          <do_if value="$all.{$i}.idcode == $code">
+            <set_value name="$st" exact="$all.{$i}"/>
+          </do_if>
+        </do_all>
+        <do_if value="$st">
+          <raise_lua_event name="'vantage.route'" param="$st"/>
+        </do_if>
+        <do_else>
+          <debug_text filter="error" text="'VANTAGE|routed|' + $code + '|notfound'"/>
+        </do_else>
       </actions>
     </cue>
   </cues>

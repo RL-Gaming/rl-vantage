@@ -16,7 +16,7 @@ import { GameNames } from '../gamedata/names.ts';
 import { fromYawPitchRoll, MeshBuilder, ModelLibrary, packMesh } from '../gamedata/models.ts';
 import { installLink, LAUNCH_OPTION, linkStatus, logPath, type LinkStatus } from '../install/link.ts';
 import { DemoPlayer } from '../live/demo.ts';
-import { GameInfoBuilder, Inbox, type CommandLink, type CommandResult, type CommandVerb, type OrderResult, type Docked, type Hold, type MissionList } from '../live/gameinfo.ts';
+import { GameInfoBuilder, Inbox, type CommandLink, type CommandResult, type CommandVerb, type OrderResult, type RouteResult, type Docked, type Hold, type MissionList } from '../live/gameinfo.ts';
 import { lastLoadedSave, LogTail } from '../live/logtail.ts';
 import { SnapshotBuilder, type FleetScan, type LiveSnapshot } from '../live/snapshot.ts';
 import { layoutGalaxy, type GalaxyLayout } from '../map/layout.ts';
@@ -205,6 +205,7 @@ export class DeckState extends EventEmitter {
       info.on('hold', (h: Hold) => { this.hold = h; this.emit('hold', h); });
       info.on('done', (r: CommandResult) => { void this.inbox?.answered(r.seq); this.emit('done', r); });
       info.on('ordered', (r: OrderResult) => this.emit('ordered', r));
+      info.on('routed', (r: RouteResult) => this.emit('routed', r));
       info.on('lua', (l: string[]) => { this.luaInfo = l; });
       info.on('cmds', (c: CommandLink) => { const changed = this.cmds?.ok !== c.ok; this.cmds = c; if (changed) this.emit('cmds', c); });
       if (this.status.gameDir) {

@@ -666,7 +666,24 @@
   }
   const hops = (a, b) => (a === b ? 0 : hopsFrom(a).get(b) ?? Infinity);
 
+  // Plot a route (X4's guidance) to a station (Vantage Link v15), as the map's "Plot course" does.
+  let route = null; // { code, name, text, cls }
+  async function plotRoute(code, name) {
+    const r = await (await fetch('/api/command', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ verb: 'route', id: code }) })).json().catch(() => ({ result: 'error' }));
+    route = r.result === 'sent' ? { code, name, text: code === 'none' ? 'Clearing…' : 'Plotting…', cls: 'amber' }
+      : { code, name, text: r.result === 'notlive' ? 'Game not live' : r.result === 'blocked' ? 'Blocked by X4 (Protected UI Mode)' : 'Couldn\'t send', cls: 'red' };
+    renderTab();
+  }
+  function renderRouteBar() {
+    const bar = $('route-bar');
+    bar.hidden = !route || route.code === 'none' && route.cls === 'teal';
+    if (bar.hidden) return;
+    setHTML(bar, `<span class="lbl">ROUTE</span><span class="name">${esc(route.name || route.code)}</span><span class="${route.cls}">${esc(route.text)}</span>
+      ${route.cls === 'teal' ? '<button class="key" type="button" data-route="none">CLEAR ROUTE</button>' : ''}`);
+  }
+
   function renderTrade() {
+    renderRouteBar();
     if (!trade || tradeFor !== save?.file + save?.savedAt) {
       void loadTrade();
       if (!trade) { setHTML($('trade-rows'), `<tr><td colspan="8" class="muted">${save ? 'Reading trade offers…' : noSaveText()}</td></tr>`); return; }
@@ -697,7 +714,11 @@
       }
     }
     runs.sort((x, y) => y.profit - x.profit);
-    const where = (o) => `<div>${esc(trade.nameOf(o.station))}</div><div class="sub">${esc(o.station)} · ${esc(sectorTitle(o.sectorMacro))}</div>`;
+    const where = (o) => {
+      const on = route?.code === o.station && route.cls !== 'red';
+      return `<div class="route-cell"><div><div>${esc(trade.nameOf(o.station))}</div><div class="sub">${esc(o.station)} · ${esc(sectorTitle(o.sectorMacro))}</div></div>
+        <button class="key route-btn${on ? ' on' : ''}" type="button" data-route="${esc(o.station)}" data-label="${esc(trade.nameOf(o.station))}" title="Plot a route there in game">${on ? 'ROUTE ✓' : 'ROUTE'}</button></div>`;
+    };
     const cr = (n) => n.toLocaleString('en-GB', { maximumFractionDigits: n < 100 ? 2 : 0 });
     setHTML($('trade-rows'), runs.length
       ? runs.slice(0, 60).map((r) => `<tr data-sector="${esc(r.s.sectorMacro)}">
@@ -847,6 +868,16 @@
       const o = orderSent.get(data.seq);
       orderSent.delete(data.seq);
       if (data.result !== 'sent') say(o.code, ORDER_SAYS[data.result] ?? data.result.toUpperCase(), 'red');
+    }
+    else if (kind === 'routed') {
+      if (data.code === 'none') route = data.result === 'ok' ? { code: 'none', text: '', cls: 'teal' } : route;
+      else route = data.result === 'ok' ? { code: data.code, name: data.name || route?.name, text: 'set in game: follow the guidance marker', cls: 'teal' }
+        : { code: data.code, name: route?.name, text: data.result === 'notfound' ? 'Station not found (gone, or not known yet)' : data.result, cls: 'red' };
+      if (tab === 'TRADE') renderTab();
+    }
+    else if (kind === 'done' && route && data.verb === 'route' && data.result !== 'sent' && data.result !== 'ok') {
+      route = { ...route, text: data.result === 'bad' ? 'Couldn\'t send' : data.result, cls: 'red' };
+      if (tab === 'TRADE') renderTab();
     }
     else if (kind === 'ordered') {
       if (data.result === 'ok') say(data.code, `${ORDER_NAMES.get(data.what) ?? data.what} · order given`, 'teal');
@@ -1038,6 +1069,8 @@
     $(id).addEventListener('click', (e) => {
       const ob = e.target.closest('[data-orders]');
       if (ob) { openOrders(ob); return; }
+      const rb = e.target.closest('[data-route]');
+      if (rb) { void plotRoute(rb.dataset.route, rb.dataset.label || ''); return; }
       const el = e.target.closest('[data-sector]');
       if (!el) return;
       const x = el.getAttribute('data-x'), z = el.getAttribute('data-z');

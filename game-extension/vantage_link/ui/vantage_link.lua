@@ -17,6 +17,9 @@ for _, decl in ipairs({
 	"uint32_t GetCurrentMissionOffers(uint64_t* result, uint32_t resultlen, bool showninbbs);",
 	"bool SetActiveMission(uint64_t missionid);",
 	"uint64_t GetActiveMissionID(void);",
+	"typedef struct { float x; float y; float z; float yaw; float pitch; float roll; } UIPosRot;",
+	"void SetGuidance(UniverseID componentid, UIPosRot offset);",
+	"void EndGuidance(void);",
 	"typedef struct FILE FILE;",
 	"FILE* fopen(const char* name, const char* mode);",
 	"size_t fread(void* buf, size_t size, size_t count, FILE* f);",
@@ -103,7 +106,7 @@ local function readInbox()
 		local ok, text = pcall(r[2])
 		if ok and text then
 			reader = r
-			out("lua", 14, "inbox=" .. r[1])
+			out("lua", 15, "inbox=" .. r[1])
 			return text
 		end
 		readerNotes[r[1]] = ok and "empty" or tostring(text):sub(1, 120)
@@ -265,6 +268,24 @@ local function order(code, what)
 	return "sent"
 end
 
+-- v15: plot a route to a station (by its code): MD's Route cue finds it and raises vantage.route with it; "none" ends
+-- guidance. Answers VANTAGE|routed|<code>|ok|<name> (or notfound from MD).
+local function route(code)
+	if code == "none" then C.EndGuidance() out("routed", "none", "ok") return "ok" end
+	if not code:match("^[%w%-]+$") then return "bad" end
+	AddUITriggeredEvent("VantageLink", "route", code)
+	return "sent"
+end
+
+RegisterEvent("vantage.route", function(_, station)
+	guarded("route", function()
+		local id = ConvertIDTo64Bit(station)
+		C.SetGuidance(id, ffi.new("UIPosRot", 0))
+		local code, name = GetComponentData(station, "idcode", "name")
+		out("routed", code, "ok", name)
+	end)
+end)
+
 local function runCommands()
 	local text = readInbox()
 	if not text then return end
@@ -276,6 +297,7 @@ local function runCommands()
 				if verb == "accept" then return accept(a) end
 				if verb == "track" then return track(a) end
 				if verb == "order" then return order(a, b) end
+				if verb == "route" then return route(a) end
 				if verb == "buy" or verb == "sell" then return trade(a, b) end
 				return "unknown"
 			end)
@@ -289,7 +311,7 @@ local function probe()
 	readInbox()
 	local notes = {}
 	for _, r in ipairs(readers) do notes[#notes + 1] = r[1] .. "=" .. (readerNotes[r[1]] or (reader == r and "yes" or "-")) end
-	out("lua", 14, "io=" .. type(io), "require=" .. type(require), "package=" .. type(package), "loadfile=" .. type(loadfile), table.concat(notes, ";"))
+	out("lua", 15, "io=" .. type(io), "require=" .. type(require), "package=" .. type(package), "loadfile=" .. type(loadfile), table.concat(notes, ";"))
 end
 
 local function onTick()

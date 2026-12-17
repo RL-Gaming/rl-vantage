@@ -368,6 +368,13 @@ textarea.search { padding: 10px 12px; min-height: 64px; }
 .pick-menu button { all: unset; cursor: pointer; padding: 12px 16px; font: 600 13px/1 'Bahnschrift', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #D7E0EA; }
 .pick-menu button:hover { background: #111821; }
 .pick-menu button.on { color: var(--teal); background: var(--teal-bg); }
+/* Plot a route from TRADE (Vantage Link v15). */
+.route-cell { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.route-btn { min-height: 32px; padding: 0 10px; font-size: 11px; flex: none; }
+.route-btn.on { color: var(--teal); border-color: var(--teal); background: var(--teal-bg); }
+.route-bar { display: flex; align-items: center; gap: 14px; padding: 8px 0 12px; }
+.route-bar[hidden] { display: none; }
+.route-bar .name { font-weight: 600; } .route-bar .teal { color: var(--teal); } .route-bar .amber { color: var(--amber); } .route-bar .red { color: #FF7A6B; }
 /* Fleet orders (FLEET tab, Vantage Link v13). */
 .order-menu { min-width: 300px; max-height: calc(100vh - 16px); overflow: auto; }
 .order-menu .om-head { padding: 12px 16px; font: 600 14px/1.2 'Bahnschrift', sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--teal); border-bottom: 1px solid #1F2A36; }

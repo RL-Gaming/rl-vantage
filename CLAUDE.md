@@ -247,6 +247,13 @@ affiliated with Egosoft.
   Commander" for good. v14 answers `nopilot` (checks `assignedpilot`) and adds has-captain (1/0) to `owned` lines;
   FLEET shows NO CAPTAIN. Order notes on a row last 2 minutes, then the live Doing column says it. Still unchecked: the
   other orders, and whether `cancel_all_orders` + immediate orders behave like the map's.
+- **Plot a route, v15** (2026-12-17, written but not yet seen in game): TRADE has a ROUTE button by each buy/sell station
+  and a route bar (CLEAR ROUTE). `/api/command` {verb 'route', id <station code> or 'none'}; Lua raises
+  `AddUITriggeredEvent("VantageLink", "route", code)`; MD cue `Route` finds the station by `idcode` (all stations in the
+  galaxy) and `raise_lua_event 'vantage.route'` with it; Lua calls `C.SetGuidance(id, UIPosRot 0)` as the map's
+  "Plot course" (`menu.plotCourse`), `EndGuidance` for none. Answers `VANTAGE|routed|<code>|ok|<name>` or `notfound`
+  (SSE `routed`). The Order cue skips control 'route'. Unchecked: that SetGuidance works from an extension and that the
+  raised event's param converts with ConvertIDTo64Bit.
 - **Dropdowns without focus**: a non-focusable window can't open native `<select>` popups, so outside KEYS and
   Settings tapping one opens the deck's own `.pick-menu` list (ui/tabs.js). STATION shows one row per ware, like
   the game's trade screen (ship, sell offer, stock, BUY, buy offer, wants, SELL).
@@ -254,7 +261,7 @@ affiliated with Egosoft.
   2.2 s minimum); the Electron window's background is black so there's no flash.
 - **Backlog (the user's requests):**
   - Read only, possible over the log link: active missions and objectives, mission offers.
-  - Commands into the game: accepting missions (done, v11), fleet orders (v13), plotting routes. The log link
+  - Commands into the game: accepting missions (done, v11), fleet orders (v13), plotting routes to stations (v15). The log link
     can't carry these. Options are route B (named pipes, two-way), or the deck pressing keys and menus in game.
   - The rest of the settings screen (`design/Settings.dc.html`); an app icon; code signing.
 

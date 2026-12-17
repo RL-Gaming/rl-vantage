@@ -68,7 +68,7 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
   state.on('status', () => send('status', state.status));
   state.on('save', () => send('save', {}));
   state.on('galaxy', () => send('galaxy', {}));
-  for (const ev of ['missions', 'docked', 'hold', 'done', 'cmds', 'ordered']) state.on(ev, (d) => send(ev, d));
+  for (const ev of ['missions', 'docked', 'hold', 'done', 'cmds', 'ordered', 'routed']) state.on(ev, (d) => send(ev, d));
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -105,6 +105,13 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
           const code = String(b.id ?? ''), what = String(b.what ?? '');
           if (!/^[0-9A-Za-z-]{1,20}$/.test(code) || !FLEET_ORDERS.includes(what)) return json(res, { result: 'bad' }, 400);
           const seq = await state.command('order', code, what);
+          return json(res, seq === 'blocked' ? { result: 'blocked' } : seq ? { result: 'sent', seq } : { result: 'notlive' });
+        }
+        // (v15) plot a route (guidance) to a station by its code; "none" ends it.
+        if (url.pathname === '/api/command' && b.verb === 'route') {
+          const code = String(b.id ?? '');
+          if (!/^[0-9A-Za-z-]{1,20}$/.test(code)) return json(res, { result: 'bad' }, 400);
+          const seq = await state.command('route', code);
           return json(res, seq === 'blocked' ? { result: 'blocked' } : seq ? { result: 'sent', seq } : { result: 'notlive' });
         }
         if (url.pathname === '/api/command') {

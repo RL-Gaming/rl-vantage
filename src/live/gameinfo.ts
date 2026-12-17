@@ -36,7 +36,9 @@ export interface Hold { money?: number | null; free: number | null; capacity: nu
 export interface CommandLink { ok: boolean; way: string; at: number }
 
 /** v13: what the game made of a fleet order (VANTAGE|ordered|<what>|<code>|<result>). */
-export type CommandVerb = 'accept' | 'buy' | 'sell' | 'track' | 'order';
+export type CommandVerb = 'accept' | 'buy' | 'sell' | 'track' | 'order' | 'route';
+/** v15: a route plotted to a station (VANTAGE|routed|<code>|ok|<name>, or notfound; code 'none' when cleared). */
+export interface RouteResult { code: string; result: string; name: string; at: number }
 export interface OrderResult { what: string; code: string; result: string; at: number }
 export interface CommandResult { seq: string; verb: string; result: string; at: number }
 
@@ -47,7 +49,7 @@ const text = (s: string | undefined) => (!s || /ReadText\d/.test(s) ? '' : s);
 const place = (s: string | undefined) => text(s).split(' · ').map((x) => x.trim()).filter(Boolean).join(' · ');
 const num = (s: string | undefined) => { const n = Number(s); return Number.isFinite(n) ? n : 0; };
 
-/** Emits 'missions' (MissionList), 'docked' (Docked), 'hold' (Hold), 'done' (CommandResult), 'ordered' (OrderResult) and 'lua' (string[]). */
+/** Emits 'missions' (MissionList), 'docked' (Docked), 'hold' (Hold), 'done' (CommandResult), 'ordered' (OrderResult), 'routed' (RouteResult) and 'lua' (string[]). */
 export class GameInfoBuilder extends EventEmitter {
   private missions: Mission[] = [];
   private offers: MissionOffer[] = [];
@@ -106,6 +108,9 @@ export class GameInfoBuilder extends EventEmitter {
         break;
       case 'ordered':
         this.emit('ordered', { what: f[0] ?? '', code: f[1] ?? '', result: f[2] ?? '', at: l.at } satisfies OrderResult);
+        break;
+      case 'routed':
+        this.emit('routed', { code: f[0] ?? '', result: f[1] ?? '', name: f[2] ?? '', at: l.at } satisfies RouteResult);
         break;
       case 'cmds':
         this.emit('cmds', { ok: f[0] === 'ok', way: f[1] ?? '', at: Date.now() } satisfies CommandLink);
