@@ -39,7 +39,7 @@
     server: "Vantage's deck server didn't start.",
     load: "The deck page didn't load.",
     slow: "The deck page didn't load in 30 seconds.",
-    crash: "The deck page stopped twice in a minute. Graphics drivers are the usual cause: try starting without graphics acceleration."
+    crash: "The deck page kept stopping. Try starting without graphics acceleration; if that doesn't help, please send the log."
   };
   document.getElementById('what').textContent = SAYS[q.get('what')] || 'Something went wrong while starting.';
   if (q.get('detail')) { var d = document.getElementById('detail'); d.textContent = q.get('detail'); d.hidden = false; }

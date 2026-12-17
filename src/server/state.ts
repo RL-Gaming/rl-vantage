@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Catalog } from '../gamedata/catalog.ts';
-import { findGameDir, findProfileDir, isGameDir, isProfileDir, listProfiles, type ProfileInfo } from '../gamedata/locate.ts';
+import { documentsDirs, findGameDir, findProfileDir, isGameDir, isProfileDir, listProfiles, type ProfileInfo } from '../gamedata/locate.ts';
 import { GameMap } from '../gamedata/map.ts';
 import { GameNames } from '../gamedata/names.ts';
 import { fromYawPitchRoll, MeshBuilder, ModelLibrary, packMesh } from '../gamedata/models.ts';
@@ -52,6 +52,8 @@ const DEMO_AFTER_GAME_MS = 5 * 60_000;
 const CHOICES_FILE = process.env.VANTAGE_GAME_CHOICES ?? join(process.env.APPDATA ?? join(homedir(), '.config'), 'rl-vantage', 'vantage-game.json');
 
 export interface GamePayload {
+  /** Where Vantage looked for X4's profiles (Windows' Documents folders). */
+  docs: string[];
   gameDir: string | null;
   /** 'auto' (found by Vantage), 'manual' (chosen in Settings), 'missing' */
   gameFrom: 'auto' | 'manual' | 'missing';
@@ -193,7 +195,6 @@ export class DeckState extends EventEmitter {
         // VANTAGE_INBOX: tests only, so a test deck never writes into the real game folder.
         this.inbox = new Inbox(process.env.VANTAGE_INBOX ?? join(this.status.gameDir, 'extensions', 'vantage_link', 'inbox.txt'));
         void this.inbox.clear().catch(() => null); // so inbox.lua is there for the game to load
-        void this.keepLinkCurrent();
       }
       // Every 5 s: is the log there? (The page tells the player about the launch option until it is.)
       const checkLog = () => { void stat(logPath(profileDir)).then(() => true, () => false).then((v) => { if (this.status.log !== v) { this.status.log = v; this.emit('status'); } }); };
@@ -219,6 +220,8 @@ export class DeckState extends EventEmitter {
       this.tail.start();
       if (this.status.live === 'missing') this.setLive('waiting');
     }
+    // The link needs only the game folder, so it goes in even while the profile hasn't been found.
+    if (this.status.gameDir) void this.keepLinkCurrent();
     await this.startDemoWatch();
   }
 
@@ -290,7 +293,7 @@ export class DeckState extends EventEmitter {
       if (!this.headers.has(key)) this.headers.set(key, await peekSave(f, this.names));
       return this.headers.get(key)!;
     }));
-    return { gameDir: this.status.gameDir, gameFrom: this.gameFrom, profileDir: dir, profileFrom: this.profileFrom, profiles: await listProfiles(), saves, save: this.choices.save ?? null, demo: this.choices.demo !== false,
+    return { docs: await documentsDirs(), gameDir: this.status.gameDir, gameFrom: this.gameFrom, profileDir: dir, profileFrom: this.profileFrom, profiles: await listProfiles(), saves, save: this.choices.save ?? null, demo: this.choices.demo !== false,
       link: await this.linkPayload() };
   }
 

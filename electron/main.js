@@ -211,7 +211,30 @@ function createWindow() {
 /** Set when the deck can't be shown; the window then shows electron/problem.html instead. */
 let problem = null;
 let pageErrors = 0;
-let lastCrash = 0;
+/** When the page's process went away lately (see watchPage). */
+let crashes = [];
+let lastUrl = '';
+/** The page process's memory a moment ago, for the log when it goes away. */
+let pageMemory = 'unknown';
+setInterval(() => {
+  try {
+    const pid = win?.webContents.getOSProcessId();
+    const m = app.getAppMetrics().find((p) => p.pid === pid);
+    if (m) pageMemory = `${Math.round(m.memory.workingSetSize / 1024)} MB`;
+  } catch { /* window going */ }
+}, 2000);
+
+/** Once a run: whether the game and profile were found, and where Vantage looked for profiles when one wasn't. */
+let loggedGame = false;
+async function logGame() {
+  try {
+    const st = await (await fetch(`${DECK_URL}api/status`, { signal: AbortSignal.timeout(5000) })).json();
+    log(`game folder ${st.gameDir ? 'found' : 'not found'} · profile ${st.profileDir ? 'found' : 'not found'} · save ${st.save ?? 'none'} · live ${st.live} · link ${st.link ?? '?'} · game log ${st.log ?? '?'}`);
+    if (st.profileDir) return;
+    const g = await (await fetch(`${DECK_URL}api/game`, { signal: AbortSignal.timeout(15000) })).json();
+    log(`looked for profiles in: ${(g.docs ?? []).map(scrub).join(' | ')} · found ${g.profiles?.length ?? 0}: ${(g.profiles ?? []).map((p) => `${p.saves} saves`).join(', ') || 'none'}`);
+  } catch (e) { log('could not ask the deck about the game:', String(e?.message ?? e)); }
+}
 
 function showProblem(what, detail = '') {
   problem = { what, detail: scrub(String(detail)).slice(0, 600) };
@@ -236,27 +259,29 @@ function watchPage(w) {
     log('deck page loaded');
     // Graphics status (known only once something has been drawn), for black-window reports.
     try { const g = app.getGPUFeatureStatus(); log(`graphics: compositing ${g.gpu_compositing}, 2D canvas ${g['2d_canvas']}, WebGL ${g.webgl}`); } catch { /* older Electron */ }
+    if (!loggedGame) { loggedGame = true; void logGame(); }
   });
   wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3 /* aborted by a newer load */) return;
     log('page failed to load:', url, desc, code);
     if (String(url).startsWith(DECK_URL)) { clearTimeout(slow); showProblem('load', `${desc} (${code}) loading ${url}`); }
   });
-  // The page crashed or was killed: reload once; a second crash within a minute shows the problem page.
+  // The page's process went away (crashed, killed, or even a "clean" exit, which a player saw on every start):
+  // the window is black until something loads. Reload it; three times within two minutes shows the problem page.
   wc.on('render-process-gone', (_e, d) => {
-    log('page process gone:', d.reason, `exit ${d.exitCode}`);
-    if (d.reason === 'clean-exit' || win !== w || problem) return;
-    const again = Date.now() - lastCrash < 60_000;
-    lastCrash = Date.now();
-    if (again) showProblem('crash', `The deck page stopped (${d.reason}).`);
-    else void wc.loadURL(DECK_URL).catch(() => null);
+    log('page process gone:', d.reason, `exit ${d.exitCode}`, `· page memory before: ${pageMemory}`, `· was showing ${scrub(lastUrl)}`);
+    if (win !== w || problem) return;
+    crashes = crashes.filter((t) => Date.now() - t < 120_000).concat(Date.now());
+    if (crashes.length >= 3) showProblem('crash', `The deck page stopped ${crashes.length} times in two minutes (last: ${d.reason}, exit ${d.exitCode}).`);
+    else setTimeout(() => { if (win === w && !problem) { log('reloading the deck page'); void wc.loadURL(DECK_URL).catch(() => null); } }, 500);
   });
+  wc.on('did-start-navigation', (d) => { if (d?.isMainFrame !== false && d?.url) { lastUrl = d.url; if (!String(d.url).startsWith(DECK_URL)) log('page navigating to', scrub(d.url)); } });
+  wc.on('destroyed', () => log('page closed'));
   wc.on('unresponsive', () => log('page not responding'));
   wc.on('responsive', () => log('page responding again'));
   // The page's own errors go to the log too (at most 200 a run, so a repeating one can't fill the disk).
-  wc.on('console-message', (e, level, message, line, source) => {
-    const lvl = e?.level ?? level;
-    if ((lvl === 'error' || lvl === 3) && pageErrors++ < 200) log('page error:', e?.message ?? message, `(${e?.sourceId ?? source}:${e?.lineNumber ?? line})`);
+  wc.on('console-message', (e) => {
+    if (e.level === 'error' && pageErrors++ < 200) log('page error:', e.message, `(${e.sourceId}:${e.lineNumber})`);
   });
 }
 

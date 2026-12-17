@@ -86,7 +86,7 @@ export async function findGameDir(): Promise<string | undefined> {
 }
 
 /** Where Windows keeps this user's Documents (it may have been moved, e.g. to OneDrive). */
-async function documentsDirs(): Promise<string[]> {
+export async function documentsDirs(): Promise<string[]> {
   const out = new Set<string>();
   const v = regValue(await reg(['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders', '/v', 'Personal']), 'Personal');
   if (v) out.add(v);
@@ -127,6 +127,7 @@ export async function listProfiles(): Promise<ProfileInfo[]> {
 /** The profile with the newest save. VANTAGE_X4_PROFILE overrides it. */
 export async function findProfileDir(): Promise<string | undefined> {
   const env = process.env.VANTAGE_X4_PROFILE;
+  if (env === 'none') return undefined; // tests: a PC where no profile can be found
   if (env && existsSync(env)) return env;
   return (await listProfiles()).find((p) => p.saves > 0)?.dir;
 }

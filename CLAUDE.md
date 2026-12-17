@@ -167,6 +167,11 @@ affiliated with Egosoft.
     minute show `electron/problem.html` (TRY AGAIN, START WITHOUT GRAPHICS ACCELERATION, OPEN LOG FOLDER, QUIT). A GPU
     process crash in the first 2 min sets `noGpu` and restarts without acceleration; the tray has a Graphics
     acceleration toggle and Open log folder.
+  - 0.1.23: a player's (RTX 5070 Ti, 4K at 120%, three screens, profile not found) page process ended with
+    `clean-exit` ~7.5 s after every start, also without acceleration; cause unknown, not reproduced here. Any
+    page-process exit now reloads the page (3 in 2 min → problem page); the log adds page memory, navigations,
+    whether game/profile were found and where profiles were looked for. Vantage Link now installs without a profile.
+    `VANTAGE_X4_PROFILE=none` makes a test deck find no profile.
 - **Demo mode** (2026-12-16): `demo/session.txt` is ~6 min of Vantage Link lines recorded in game (shipped via
   `build.files`). `src/live/demo.ts` plays it at the recorded pace in a loop through its own `SnapshotBuilder`;
   `DeckState` starts it after 8 s with no game lines (5 min once the game has sent some, so a pause doesn't bring it
