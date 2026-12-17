@@ -260,6 +260,15 @@ function watchPage(w) {
   });
 }
 
+// The deck server shares this thread: if reading a big save holds it for seconds, the window can't repaint.
+// Log any stall over 2 s, so a "black window" report shows whether that's what happened.
+let tickAt = Date.now();
+setInterval(() => {
+  const late = Date.now() - tickAt - 1000;
+  if (late > 2000) log(`app was busy for ${(late / 1000).toFixed(1)} s`);
+  tickAt = Date.now();
+}, 1000);
+
 // The graphics process crashed while starting: the usual cause of a black Chromium window. Start again without
 // acceleration. (Later crashes, after sleep for instance, Chromium recovers from by itself.)
 const STARTED = Date.now();
