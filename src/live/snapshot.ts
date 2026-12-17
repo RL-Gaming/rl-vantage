@@ -8,7 +8,7 @@
 //
 // Every 3 seconds Vantage Link also scans everything the player owns:
 //   VANTAGE|fleet|<game s>               starts a fleet scan
-//   VANTAGE|owned|code|name|kind|hull|shield|sector|sectorMacro|x|z
+//   VANTAGE|owned|code|name|kind|hull|shield|sector|sectorMacro|x|z|y|macro|yaw|pitch|roll|order|commander|commander code|aboard (v13)
 //   VANTAGE|threat|ownerCode|name|owner|dist|class|x|z
 //   VANTAGE|station|code|name|owner|sectorMacro|x|z   stations in the player's sector
 //   VANTAGE|fleetend|<count>             ends it; it is published as a FleetScan
@@ -69,6 +69,11 @@ export interface LiveSnapshot {
 
 export interface LiveOwned {
   macro?: string;
+  /** v13: the ship's current order, in the game's words ("Fly and Wait"), its commander and whether you're aboard. */
+  order?: string;
+  commander?: string;
+  commanderCode?: string;
+  aboard?: boolean;
   code: string;
   name: string;
   kind: 'ship' | 'station';
@@ -176,6 +181,11 @@ export class SnapshotBuilder extends EventEmitter {
         if (!this.fleet) return true;
         const [code, name, kind, hull, shield, sector, sectorMacro, x, z, y] = l.fields;
         this.fleet.owned.push({ code, name, kind: kind === 'station' ? 'station' : 'ship', hull: num(hull), shield: num(shield), sector, sectorMacro: (sectorMacro ?? '').toLowerCase(), x: num(x), z: num(z), y: height(y), ...orient(l.fields, 10) });
+        if (l.fields.length > 14) {
+          const o = this.fleet.owned[this.fleet.owned.length - 1];
+          const [order, commander, commanderCode, aboard] = l.fields.slice(14).map((f) => (f === 'null' ? '' : f ?? ''));
+          Object.assign(o, { order, commander, commanderCode, aboard: aboard === '1' });
+        }
         return true;
       }
       case 'threat': {

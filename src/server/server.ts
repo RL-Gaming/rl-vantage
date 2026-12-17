@@ -22,6 +22,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/** The fleet orders Vantage Link v13 knows (the Order cue in game-extension/vantage_link/md/vantage_link.xml). */
+const FLEET_ORDERS = ['defend', 'attack', 'leave', 'come', 'stop', 'patrol', 'explore', 'offers', 'collect', 'fight', 'rescue'];
 import { DeckState } from './state.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -65,7 +68,7 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
   state.on('status', () => send('status', state.status));
   state.on('save', () => send('save', {}));
   state.on('galaxy', () => send('galaxy', {}));
-  for (const ev of ['missions', 'docked', 'hold', 'done', 'cmds']) state.on(ev, (d) => send(ev, d));
+  for (const ev of ['missions', 'docked', 'hold', 'done', 'cmds', 'ordered']) state.on(ev, (d) => send(ev, d));
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -97,6 +100,13 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
         if (url.pathname === '/api/link') return json(res, { result: b.action === 'install' ? await state.installLink() : 'bad' });
         // Commands into the game (Vantage Link v8): accept a mission offer; buy or sell at the station you're docked at;
         // (v11) track one of your missions (make it the active one; id "none" clears it).
+        // (v13) a fleet order: id is the ship's code ("ABC-123"), what the order (FLEET_ORDERS).
+        if (url.pathname === '/api/command' && b.verb === 'order') {
+          const code = String(b.id ?? ''), what = String(b.what ?? '');
+          if (!/^[0-9A-Za-z-]{1,20}$/.test(code) || !FLEET_ORDERS.includes(what)) return json(res, { result: 'bad' }, 400);
+          const seq = await state.command('order', code, what);
+          return json(res, seq === 'blocked' ? { result: 'blocked' } : seq ? { result: 'sent', seq } : { result: 'notlive' });
+        }
         if (url.pathname === '/api/command') {
           const verb = String(b.verb ?? ''), a = String(b.id ?? ''), amount = Math.floor(Number(b.amount ?? 0));
           if (!['accept', 'buy', 'sell', 'track'].includes(verb) || !/^[0-9A-Za-z: ]{1,40}$/.test(a)) return json(res, { result: 'bad' }, 400);

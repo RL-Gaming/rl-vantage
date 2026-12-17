@@ -103,7 +103,7 @@ local function readInbox()
 		local ok, text = pcall(r[2])
 		if ok and text then
 			reader = r
-			out("lua", 10, "inbox=" .. r[1])
+			out("lua", 13, "inbox=" .. r[1])
 			return text
 		end
 		readerNotes[r[1]] = ok and "empty" or tostring(text):sub(1, 120)
@@ -254,6 +254,17 @@ local function trade(offerid, amount)
 	return "ok"
 end
 
+-- v13: a fleet order for one of your ships; the MD cue "Order" (md/vantage_link.xml) gives it and answers
+-- VANTAGE|ordered|<what>|<code>|<result>.
+local orderKinds = { defend = true, attack = true, leave = true, come = true, stop = true, patrol = true,
+	explore = true, offers = true, collect = true, fight = true, rescue = true }
+local function order(code, what)
+	if not orderKinds[what] then return "unknown" end
+	if not code:match("^[%w%-]+$") then return "bad" end
+	AddUITriggeredEvent("VantageLink", what, code)
+	return "sent"
+end
+
 local function runCommands()
 	local text = readInbox()
 	if not text then return end
@@ -264,6 +275,7 @@ local function runCommands()
 			local ok, result = pcall(function()
 				if verb == "accept" then return accept(a) end
 				if verb == "track" then return track(a) end
+				if verb == "order" then return order(a, b) end
 				if verb == "buy" or verb == "sell" then return trade(a, b) end
 				return "unknown"
 			end)
@@ -277,7 +289,7 @@ local function probe()
 	readInbox()
 	local notes = {}
 	for _, r in ipairs(readers) do notes[#notes + 1] = r[1] .. "=" .. (readerNotes[r[1]] or (reader == r and "yes" or "-")) end
-	out("lua", 10, "io=" .. type(io), "require=" .. type(require), "package=" .. type(package), "loadfile=" .. type(loadfile), table.concat(notes, ";"))
+	out("lua", 13, "io=" .. type(io), "require=" .. type(require), "package=" .. type(package), "loadfile=" .. type(loadfile), table.concat(notes, ";"))
 end
 
 local function onTick()

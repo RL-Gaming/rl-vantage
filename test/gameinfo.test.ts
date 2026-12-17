@@ -101,3 +101,29 @@ test('gameinfo: v12 faction names; missing texts and empty place parts are dropp
   assert.deepEqual([m.level, m.where, m.factionName], ['', "Hatikvah's Choice I", '']);
   assert.deepEqual([o.where, o.factionName], ['Unknown Sector', 'Alliance of the Word']);
 });
+
+test('gameinfo: v13 fleet order answers', () => {
+  const b = new GameInfoBuilder();
+  const got: unknown[] = [];
+  b.on('ordered', (r) => got.push(r));
+  b.add(parseLine('[=ERROR=] 3.0 VANTAGE|ordered|defend|ABC-123|ok')!);
+  b.add(parseLine('[=ERROR=] 3.0 VANTAGE|ordered|come|XYZ-9|noship')!);
+  assert.deepEqual(got.map((r) => { const { at, ...rest } = r as { at: number }; return rest; }), [
+    { what: 'defend', code: 'ABC-123', result: 'ok' }, { what: 'come', code: 'XYZ-9', result: 'noship' }]);
+});
+
+test('snapshot: v13 owned lines carry the order, commander and whether you are aboard', async () => {
+  const { SnapshotBuilder } = await import('../src/live/snapshot.ts');
+  const b = new SnapshotBuilder(10);
+  let fleet: { owned: Record<string, unknown>[] } | null = null;
+  b.on('fleet', (f) => { fleet = f; });
+  for (const l of [
+    'VANTAGE|fleet|100',
+    'VANTAGE|owned|ABC-123|Nova Vanguard|ship|100|80|Hatikvah|cluster_01_sector001_macro|10|20|0|ship_arg_s_fighter_01_a_macro|0rad|0rad|0rad|Fly and Wait|Raptor|DEF-456|0',
+    'VANTAGE|owned|OLD-1|Old Link|ship|100|80|Hatikvah|cluster_01_sector001_macro|10|20|0|ship_arg_s_fighter_01_a_macro|0rad|0rad|0rad',
+    'VANTAGE|fleetend|2'
+  ]) b.add(parseLine('[=ERROR=] 1.0 ' + l)!);
+  const [a, old] = fleet!.owned;
+  assert.deepEqual([a.order, a.commander, a.commanderCode, a.aboard], ['Fly and Wait', 'Raptor', 'DEF-456', false]);
+  assert.equal(old.order, undefined);
+});

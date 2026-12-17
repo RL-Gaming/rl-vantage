@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Vantage Link v7: the ship you fly, enemies within 50 km and other NPC ships within 25 km (every second),
+  Vantage Link v13 (fleet orders below; v7 started here): the ship you fly, enemies within 50 km and other NPC ships within 25 km (every second),
   and everything you own with enemies near it, plus the stations in your sector (every 3 seconds).
   Positions are sector-relative x and z, in metres; every position line ends with y (height), also in metres,
   then (v7) the ship's macro (not on station lines) and its yaw, pitch and roll, for the deck's 3D holograms.
@@ -140,7 +140,7 @@
     <library name="ReportOwned">
       <actions>
         <create_position name="$p" object="$o" space="$o.sector"/>
-        <debug_text filter="error" text="'VANTAGE|owned|' + $o.idcode + '|' + $o.knownname + '|' + $kind + '|' + $o.hullpercentage + '|' + $o.shieldpercentage + '|' + $o.sector.knownname + '|' + $o.sector.macro.id + '|' + $p.x + '|' + $p.z + '|' + $p.y + '|' + $o.macro.id + '|' + $o.rotation.yaw + '|' + $o.rotation.pitch + '|' + $o.rotation.roll"/>
+        <debug_text filter="error" text="'VANTAGE|owned|' + $o.idcode + '|' + $o.knownname + '|' + $kind + '|' + $o.hullpercentage + '|' + $o.shieldpercentage + '|' + $o.sector.knownname + '|' + $o.sector.macro.id + '|' + $p.x + '|' + $p.z + '|' + $p.y + '|' + $o.macro.id + '|' + $o.rotation.yaw + '|' + $o.rotation.pitch + '|' + $o.rotation.roll + '|' + (if @$o.order then $o.order.name else '') + '|' + (if @$o.commander then $o.commander.knownname else '') + '|' + (if @$o.commander then $o.commander.idcode else '') + '|' + (if $o == player.ship then 1 else 0)"/>
         <find_ship name="$near" space="$o.sector" multiple="true" recursive="true">
           <match class="class.ship_xs" negate="true"/>
           <match_relation_to faction="faction.player" relation="enemy" comparison="le"/>
@@ -153,6 +153,95 @@
         </do_all>
       </actions>
     </library>
+    <!-- v13: fleet orders from the deck. The Lua part reads the deck's "order" command and raises
+         AddUITriggeredEvent("VantageLink", <what>, <ship code>); this gives that ship one of X4's own orders, as the
+         map's right-click menu does, and answers
+           VANTAGE|ordered|<what>|<code>|ok | notfound | noship | self | unknown -->
+    <cue name="Order" instantiate="true">
+      <conditions>
+        <event_ui_triggered screen="'VantageLink'"/>
+      </conditions>
+      <actions>
+        <set_value name="$what" exact="event.param2"/>
+        <set_value name="$code" exact="event.param3"/>
+        <set_value name="$result" exact="'notfound'"/>
+        <set_value name="$s" exact="null"/>
+        <find_ship name="$ships" owner="faction.player" space="player.galaxy" multiple="true" recursive="true">
+          <match class="class.ship_xs" negate="true"/>
+        </find_ship>
+        <do_all exact="$ships.count" counter="$i">
+          <do_if value="$ships.{$i}.idcode == $code">
+            <set_value name="$s" exact="$ships.{$i}"/>
+          </do_if>
+        </do_all>
+        <set_value name="$me" exact="player.ship"/>
+        <do_if value="not $s">
+          <set_value name="$result" exact="'notfound'"/>
+        </do_if>
+        <do_elseif value="$s == $me">
+          <set_value name="$result" exact="'self'"/>
+        </do_elseif>
+        <!-- Orders about you: join your fleet, come to you. -->
+        <do_elseif value="($what == 'defend' or $what == 'attack' or $what == 'come') and not $me">
+          <set_value name="$result" exact="'noship'"/>
+        </do_elseif>
+        <do_elseif value="$what == 'defend'">
+          <create_order object="$s" id="'AssignCommander'" immediate="true">
+            <param name="commander" value="$me"/>
+            <param name="assignment" value="assignment.defence"/>
+          </create_order>
+          <set_value name="$result" exact="'ok'"/>
+        </do_elseif>
+        <do_elseif value="$what == 'attack'">
+          <create_order object="$s" id="'AssignCommander'" immediate="true">
+            <param name="commander" value="$me"/>
+            <param name="assignment" value="assignment.attack"/>
+          </create_order>
+          <set_value name="$result" exact="'ok'"/>
+        </do_elseif>
+        <do_elseif value="$what == 'leave'">
+          <!-- As the map's "Remove assignment": no commander, then wait. -->
+          <remove_object_commander object="$s"/>
+          <cancel_all_orders object="$s"/>
+          <create_order object="$s" id="'Wait'" default="true"/>
+          <set_value name="$result" exact="'ok'"/>
+        </do_elseif>
+        <do_elseif value="$what == 'come'">
+          <create_position name="$p" object="$me" space="$me.sector"/>
+          <cancel_all_orders object="$s"/>
+          <create_order object="$s" id="'MoveWait'" immediate="true">
+            <param name="destination" value="[$me.sector, $p]"/>
+          </create_order>
+          <set_value name="$result" exact="'ok'"/>
+        </do_elseif>
+        <do_elseif value="$what == 'stop'">
+          <cancel_all_orders object="$s"/>
+          <create_order object="$s" id="'Wait'" immediate="true"/>
+          <set_value name="$result" exact="'ok'"/>
+        </do_elseif>
+        <do_elseif value="$what == 'patrol'">
+          <cancel_all_orders object="$s"/>
+          <create_order object="$s" id="'Patrol'" immediate="true">
+            <param name="space" value="$s.sector"/>
+          </create_order>
+          <set_value name="$result" exact="'ok'"/>
+        </do_elseif>
+        <!-- Orders around where the ship is now. -->
+        <do_elseif value="$what == 'explore' or $what == 'offers' or $what == 'collect' or $what == 'fight' or $what == 'rescue'">
+          <create_position name="$p" object="$s" space="$s.sector"/>
+          <set_value name="$id" exact="if $what == 'explore' then 'Explore' else if $what == 'offers' then 'ExploreUpdate' else if $what == 'collect' then 'CollectDropsInRadius' else if $what == 'fight' then 'AttackInRange' else 'RescueInRange'"/>
+          <cancel_all_orders object="$s"/>
+          <create_order object="$s" id="$id" immediate="true">
+            <param name="destination" value="[$s.sector, $p]"/>
+          </create_order>
+          <set_value name="$result" exact="'ok'"/>
+        </do_elseif>
+        <do_else>
+          <set_value name="$result" exact="'unknown'"/>
+        </do_else>
+        <debug_text filter="error" text="'VANTAGE|ordered|' + $what + '|' + $code + '|' + $result"/>
+      </actions>
+    </cue>
   </cues>
 
 </mdscript>

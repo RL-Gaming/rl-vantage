@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Vantage Link: sends live ship data to the Vantage deck by writing tagged lines to X4's log.
      save="0": it never becomes part of a save, so removing it can't break your saves. -->
-<content id="vantage_link" name="Vantage Link" description="Live data for the Vantage second-screen deck (unofficial, fan-made). Needs the launch option -logfile debuglog.txt." author="RL-Gaming" version="12" date="2026-12-16" save="0" enabled="1">
+<content id="vantage_link" name="Vantage Link" description="Live data for the Vantage second-screen deck (unofficial, fan-made). Needs the launch option -logfile debuglog.txt." author="RL-Gaming" version="13" date="2026-12-17" save="0" enabled="1">
 </content>

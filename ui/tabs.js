@@ -452,6 +452,65 @@
 
   // ---- FLEET ---------------------------------------------------------------
 
+  // Fleet orders (Vantage Link v13): X4's own orders, given to the ship as the map's right-click menu gives them.
+  const FLEET_ORDERS = [
+    ['WITH YOU', [['defend', 'Join my fleet · defend me'], ['attack', 'Join my fleet · attack with me'], ['come', 'Come to me and wait']]],
+    ['WHERE IT IS', [['stop', 'Stop and wait'], ['patrol', 'Patrol this sector'], ['fight', 'Attack targets in range'], ['explore', 'Explore'],
+      ['offers', 'Update trade offers'], ['collect', 'Collect drops'], ['rescue', 'Rescue people in range']]]
+  ];
+  const ORDER_NAMES = new Map(FLEET_ORDERS.flatMap(([, list]) => list));
+  const ORDER_SAYS = { notfound: 'SHIP NOT FOUND', noship: 'YOU\'RE NOT IN A SHIP', self: 'THAT\'S YOUR SHIP', unknown: 'ORDER NOT KNOWN', bad: 'COULDN\'T SEND' };
+  const orderSaid = new Map(); // ship code -> { text, cls }
+  const orderSent = new Map(); // seq -> { code, what }
+
+  async function sendOrder(code, what) {
+    const r = await (await fetch('/api/command', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ verb: 'order', id: code, what }) })).json().catch(() => ({ result: 'error' }));
+    if (r.result === 'sent') { orderSent.set(r.seq, { code, what }); orderSaid.set(code, { text: `${ORDER_NAMES.get(what)} · sent…`, cls: 'amber' }); }
+    else orderSaid.set(code, { text: r.result === 'notlive' ? 'Game not live' : r.result === 'blocked' ? 'Blocked by X4 (Protected UI Mode)' : 'Couldn\'t send', cls: 'red' });
+    renderTab();
+  }
+
+  function openOrders(btn) {
+    const code = btn.dataset.orders;
+    const lo = liveFleet()?.owned.find((o) => o.code === code);
+    closePick();
+    pickMenu = document.createElement('div');
+    pickMenu.className = 'pick-menu order-menu';
+    const head = document.createElement('div');
+    head.className = 'om-head';
+    head.textContent = `Orders for ${btn.dataset.label}`;
+    pickMenu.append(head);
+    if (cmds && !cmds.ok) {
+      const w = document.createElement('div');
+      w.className = 'om-note';
+      w.textContent = 'X4 is blocking the deck\'s commands: turn Protected UI Mode off in X4 (Settings → Extensions), then restart X4.';
+      pickMenu.append(w);
+    } else if (!isLive()) {
+      const w = document.createElement('div');
+      w.className = 'om-note';
+      w.textContent = 'Orders need the game running with Vantage Link.';
+      pickMenu.append(w);
+    }
+    const groups = lo?.commander ? [...FLEET_ORDERS, ['FLEET', [['leave', lo.commanderCode === myShip().code ? 'Leave my fleet' : `Leave ${lo.commander}'s fleet`]]]] : FLEET_ORDERS;
+    for (const [title, list] of groups) {
+      const h = document.createElement('div');
+      h.className = 'om-group';
+      h.textContent = title;
+      pickMenu.append(h);
+      for (const [what, text] of list) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = text;
+        b.addEventListener('click', () => { closePick(); void sendOrder(code, what); });
+        pickMenu.append(b);
+      }
+    }
+    document.body.append(pickMenu);
+    const r = btn.getBoundingClientRect(), m = pickMenu.getBoundingClientRect();
+    pickMenu.style.left = `${Math.max(8, Math.min(r.right - m.width, innerWidth - m.width - 8))}px`;
+    pickMenu.style.top = `${r.bottom + 2 + m.height > innerHeight - 8 ? Math.max(8, r.top - 2 - m.height) : r.bottom + 2}px`;
+  }
+
   function renderFleet() {
     const lf = liveFleet();
     const liveOwned = lf ? new Map(lf.owned.map((o) => [o.code, o])) : new Map();
@@ -469,21 +528,27 @@
       ? ships.map((t) => {
           const lo = liveOwned.get(t.code);
           const sector = lo?.sectorMacro ?? t.sectorMacro;
-          const chip = t.code === flying ? '<span class="chip teal">YOU</span>'
+          const you = t.code === flying || lo?.aboard;
+          // v13 sends the ship's current order in the game's own words; before that, the save's.
+          const doing = lo?.order || t.status || 'Idle';
+          const chip = you ? '<span class="chip teal">YOU</span>'
             : danger.has(t.code) ? '<span class="chip red">ENEMY NEAR</span>'
-            : `<span class="chip ${/dock/i.test(t.status) ? 'amber' : 'blue'}">${esc((t.status || 'Idle').toUpperCase())}</span>`;
+            : `<span class="chip ${/dock/i.test(doing) ? 'amber' : 'blue'}">${esc(doing.toUpperCase())}</span>`;
+          const said = orderSaid.get(t.code);
+          const withYou = lo?.commanderCode && lo.commanderCode === flying;
           const cargo = t.cargo.length ? `${fmt(t.cargo.reduce((a, c) => a + c.amount, 0))}<div class="sub">${esc(t.cargo[0].name)}${t.cargo.length > 1 ? ` +${t.cargo.length - 1}` : ''}</div>` : '<span class="muted">–</span>';
           const pos = lo ? { x: lo.x, z: lo.z } : t.pos;
           return `<tr data-sector="${esc(sector)}" data-x="${pos?.x ?? ''}" data-z="${pos?.z ?? ''}">
             <td><div class="name">${esc(lo?.name || t.name || t.code)}</div>${lo?.name || t.name ? `<div class="sub">${esc(t.code)}</div>` : ''}</td>
             <td class="muted">${esc(t.label)}</td>
-            <td>${chip}${t.dockedAtName ? `<div class="sub">at ${esc(t.dockedAtName)}</div>` : ''}</td>
+            <td>${chip}${lo?.commander ? `<div class="sub">${withYou ? 'in your fleet' : `under ${esc(lo.commander)}`}</div>` : ''}${t.dockedAtName ? `<div class="sub">at ${esc(t.dockedAtName)}</div>` : ''}${said ? `<div class="sub ${said.cls}">${esc(said.text)}</div>` : ''}</td>
             <td>${esc(lo?.sector || sectorTitle(sector))}</td>
             <td class="n">${cargo}</td>
             <td class="r n ${hullClass(lo?.hull)}">${pct(lo?.hull)}</td>
-            <td class="r n">${pct(lo?.shield)}</td></tr>`;
+            <td class="r n">${pct(lo?.shield)}</td>
+            <td class="r">${you ? '' : `<button class="key order-btn" type="button" data-orders="${esc(t.code)}" data-label="${esc(lo?.name || t.name || t.code)}">ORDERS</button>`}</td></tr>`;
         }).join('')
-      : `<tr><td colspan="7" class="muted">${save ? 'No ships yet.' : noSaveText()}</td></tr>`);
+      : `<tr><td colspan="8" class="muted">${save ? 'No ships yet.' : noSaveText()}</td></tr>`);
   }
 
   // ---- EMPIRE --------------------------------------------------------------
@@ -769,6 +834,16 @@
     else if (kind === 'docked') docked = data;
     else if (kind === 'hold') { hold = data; window.renderSide?.(); }
     else if (kind === 'cmds') cmds = data;
+    else if (kind === 'done' && orderSent.has(data.seq)) {
+      // The Lua part passed the order on ("sent"); the game's answer follows as 'ordered'.
+      const o = orderSent.get(data.seq);
+      orderSent.delete(data.seq);
+      if (data.result !== 'sent') orderSaid.set(o.code, { text: ORDER_SAYS[data.result] ?? data.result.toUpperCase(), cls: 'red' });
+    }
+    else if (kind === 'ordered') {
+      orderSaid.set(data.code, data.result === 'ok' ? { text: `${ORDER_NAMES.get(data.what) ?? data.what} · given`, cls: 'teal' } : { text: ORDER_SAYS[data.result] ?? data.result.toUpperCase(), cls: 'red' });
+      if (tab === 'FLEET') renderTab();
+    }
     else if (kind === 'done') {
       const s = sent.get(data.seq);
       if (s) { sent.delete(data.seq); answers.set(s.id, { text: (data.verb === 'track' ? { ok: 'TRACKING', gone: 'MISSION GONE' }[data.result] : null) ?? SAYS[data.result] ?? data.result.toUpperCase(), cls: data.result === 'ok' ? 'teal' : 'red' }); }
@@ -952,6 +1027,8 @@
   });
   for (const id of ['page-FLEET', 'page-EMPIRE', 'page-TRADE']) {
     $(id).addEventListener('click', (e) => {
+      const ob = e.target.closest('[data-orders]');
+      if (ob) { openOrders(ob); return; }
       const el = e.target.closest('[data-sector]');
       if (!el) return;
       const x = el.getAttribute('data-x'), z = el.getAttribute('data-z');

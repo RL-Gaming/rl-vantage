@@ -234,6 +234,17 @@ affiliated with Egosoft.
   .step/.text, current step), difficulty's name (`ConvertMissionLevelString`) and place (return 21, associated
   component); offers send steps, difficulty name and time allowed. Mission cards open with a tap; TRACK on your
   missions. Seen in game: `VANTAGE|cmds|ok|loadfile`, so loadfile reads the inbox. Unchecked in game: track, steps, place. v12: offers and missions also send the faction's name (`GetFactionData(f, "name")`); texts the game can't find ("=ReadText1001-4000=") and empty place parts are dropped.
+- **Fleet orders, v13** (2026-12-17, written but not yet seen in game): FLEET has an ORDERS button per ship (not the one
+  you're aboard). The deck POSTs `/api/command` {verb 'order', id <ship code>, what}; Lua raises
+  `AddUITriggeredEvent("VantageLink", what, code)` and the MD cue `Order` (event_ui_triggered) finds the ship by `idcode`
+  and gives X4's own orders (ids from the game's `aiscripts/order.*.xml`): defend/attack = `AssignCommander` with
+  `assignment.defence|attack` and commander `player.ship` (join my fleet); leave = `remove_object_commander` + default
+  `Wait`; come = `MoveWait` to you; stop = `Wait`; patrol = `Patrol` its sector; explore `Explore`, offers `ExploreUpdate`,
+  collect `CollectDropsInRadius`, fight `AttackInRange`, rescue `RescueInRange` around where it is. Answers
+  `VANTAGE|ordered|<what>|<code>|ok|notfound|noship|self|unknown` (SSE `ordered`). `owned` lines add the current order's
+  name, commander name and code, and aboard (1/0); FLEET's Doing column uses them. Unchecked in game: all of it,
+  especially whether MD sees Lua's AddUITriggeredEvent from an extension and whether `cancel_all_orders` + immediate
+  orders behave like the map's.
 - **Dropdowns without focus**: a non-focusable window can't open native `<select>` popups, so outside KEYS and
   Settings tapping one opens the deck's own `.pick-menu` list (ui/tabs.js). STATION shows one row per ware, like
   the game's trade screen (ship, sell offer, stock, BUY, buy offer, wants, SELL).
@@ -241,7 +252,7 @@ affiliated with Egosoft.
   2.2 s minimum); the Electron window's background is black so there's no flash.
 - **Backlog (the user's requests):**
   - Read only, possible over the log link: active missions and objectives, mission offers.
-  - Commands into the game, which need a way in: accepting missions, plotting routes, fleet commands. The log link
+  - Commands into the game: accepting missions (done, v11), fleet orders (v13), plotting routes. The log link
     can't carry these. Options are route B (named pipes, two-way), or the deck pressing keys and menus in game.
   - The rest of the settings screen (`design/Settings.dc.html`); an app icon; code signing.
 

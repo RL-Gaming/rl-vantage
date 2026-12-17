@@ -35,6 +35,9 @@ export interface Hold { money?: number | null; free: number | null; capacity: nu
 /** Whether Vantage Link can read the deck's commands (v10), and how. */
 export interface CommandLink { ok: boolean; way: string; at: number }
 
+/** v13: what the game made of a fleet order (VANTAGE|ordered|<what>|<code>|<result>). */
+export type CommandVerb = 'accept' | 'buy' | 'sell' | 'track' | 'order';
+export interface OrderResult { what: string; code: string; result: string; at: number }
 export interface CommandResult { seq: string; verb: string; result: string; at: number }
 
 const splitSteps = (s: string | undefined) => (s ? s.split('~~').map((x) => x.trim()).filter(Boolean) : []);
@@ -44,7 +47,7 @@ const text = (s: string | undefined) => (!s || /ReadText\d/.test(s) ? '' : s);
 const place = (s: string | undefined) => text(s).split(' · ').map((x) => x.trim()).filter(Boolean).join(' · ');
 const num = (s: string | undefined) => { const n = Number(s); return Number.isFinite(n) ? n : 0; };
 
-/** Emits 'missions' (MissionList), 'docked' (Docked), 'hold' (Hold), 'done' (CommandResult) and 'lua' (string[]). */
+/** Emits 'missions' (MissionList), 'docked' (Docked), 'hold' (Hold), 'done' (CommandResult), 'ordered' (OrderResult) and 'lua' (string[]). */
 export class GameInfoBuilder extends EventEmitter {
   private missions: Mission[] = [];
   private offers: MissionOffer[] = [];
@@ -101,6 +104,9 @@ export class GameInfoBuilder extends EventEmitter {
       case 'done':
         this.emit('done', { seq: f[0], verb: f[1] ?? '', result: f[2] ?? '', at: l.at } satisfies CommandResult);
         break;
+      case 'ordered':
+        this.emit('ordered', { what: f[0] ?? '', code: f[1] ?? '', result: f[2] ?? '', at: l.at } satisfies OrderResult);
+        break;
       case 'cmds':
         this.emit('cmds', { ok: f[0] === 'ok', way: f[1] ?? '', at: Date.now() } satisfies CommandLink);
         break;
@@ -123,7 +129,7 @@ export class Inbox {
   readonly path: string;
   constructor(path: string) { this.path = path; }
 
-  async send(verb: 'accept' | 'buy' | 'sell' | 'track', a: string, b = ''): Promise<string> {
+  async send(verb: CommandVerb, a: string, b = ''): Promise<string> {
     const seq = String(Math.max(Date.now(), this.last + 1));
     this.last = Number(seq);
     this.pending.push({ seq, line: [seq, verb, a, b].join('|'), at: Date.now() });
@@ -156,7 +162,7 @@ export class Inbox {
     const lines = this.pending.map((p) => p.line + '\n').join('');
     await writeFile(this.path, lines);
     // X4 blocks Lua's file reading, but Vantage Link can load a Lua file with require: the same lines as a Lua
-    // string. The lines hold only digits, letters, ':', ' ' and '|' (checked by the server), so no ]==] can appear.
+    // string. The lines hold only digits, letters, ':', ' ', '-' and '|' (checked by the server), so no ]==] can appear.
     await writeFile(join(dirname(this.path), 'inbox.lua'), `return [==[\n${lines}]==]\n`);
   }
 }

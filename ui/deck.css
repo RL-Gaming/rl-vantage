@@ -368,6 +368,13 @@ textarea.search { padding: 10px 12px; min-height: 64px; }
 .pick-menu button { all: unset; cursor: pointer; padding: 12px 16px; font: 600 13px/1 'Bahnschrift', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #D7E0EA; }
 .pick-menu button:hover { background: #111821; }
 .pick-menu button.on { color: var(--teal); background: var(--teal-bg); }
+/* Fleet orders (FLEET tab, Vantage Link v13). */
+.order-menu { min-width: 300px; max-height: calc(100vh - 16px); overflow: auto; }
+.order-menu .om-head { padding: 12px 16px; font: 600 14px/1.2 'Bahnschrift', sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--teal); border-bottom: 1px solid #1F2A36; }
+.order-menu .om-group { padding: 10px 16px 4px; font: 600 11px/1 'Bahnschrift', sans-serif; letter-spacing: .16em; color: #8D9BAA; }
+.order-menu .om-note { padding: 10px 16px; max-width: 320px; font-size: 13px; line-height: 1.4; color: var(--amber); }
+.order-btn { min-height: 36px; padding: 0 12px; }
+.sub.teal { color: var(--teal); } .sub.amber { color: var(--amber); } .sub.red { color: #FF7A6B; }
 
 /* Notice when X4 won't let the deck's commands in (Protected UI Mode). */
 .warnbox { border: 1px solid var(--amber); background: color-mix(in srgb, var(--amber) 10%, transparent); color: #D7E0EA; padding: 12px 16px; margin: 0 0 12px; line-height: 1.5; font-size: 14px; }
