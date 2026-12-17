@@ -103,6 +103,8 @@ export class DeckState extends EventEmitter {
   /** Packed meshes by key ('m:<macro>' or 's:<station code>'); null = none. */
   private modelCache = new Map<string, Buffer | null>();
   private watcher: FSWatcher | undefined;
+  /** While no profile is found: looks again every 10 s (X4 makes it on its first start). */
+  private profileTimer: ReturnType<typeof setInterval> | undefined;
   private tail: LogTail | undefined;
   private reading = false;
   private rereadQueued = false;
@@ -159,10 +161,23 @@ export class DeckState extends EventEmitter {
       void this.readNewestSave();
       const saveDir = join(profileDir, 'save');
       // The game writes a save as a temporary file and renames it: wait for it to settle.
-      if (existsSync(saveDir)) this.watcher = watch(saveDir, () => {
-        clearTimeout(this.debounce);
-        this.debounce = setTimeout(() => void this.readNewestSave(), 4000);
-      });
+      const watchSaves = (): boolean => {
+        if (!existsSync(saveDir)) return false;
+        this.watcher = watch(saveDir, () => {
+          clearTimeout(this.debounce);
+          this.debounce = setTimeout(() => void this.readNewestSave(), 4000);
+        });
+        return true;
+      };
+      // No save folder yet (a profile that has never saved): wait for the game to make one.
+      if (!watchSaves()) {
+        this.watcher = watch(profileDir, (_e, name) => {
+          if (String(name).toLowerCase() !== 'save' || !existsSync(saveDir)) return;
+          this.watcher?.close();
+          watchSaves();
+          this.debounce = setTimeout(() => void this.readNewestSave(), 4000);
+        });
+      }
 
       const builder = new SnapshotBuilder();
       builder.on('snapshot', (s: LiveSnapshot) => {
@@ -220,6 +235,14 @@ export class DeckState extends EventEmitter {
       this.tail.start();
       if (this.status.live === 'missing') this.setLive('waiting');
     }
+    // No profile yet (X4 never started on this PC, or not since a reinstall): look again every 10 s, and start
+    // over with it once X4 makes one. A profile chosen in Settings that has gone missing is left to the player.
+    if (!profileDir && !this.choices.profileDir) {
+      clearInterval(this.profileTimer);
+      this.profileTimer = setInterval(() => {
+        void findProfileDir().then((dir) => { if (dir && !this.status.profileDir) this.restart(); }).catch(() => null);
+      }, 10_000);
+    }
     // The link needs only the game folder, so it goes in even while the profile hasn't been found.
     if (this.status.gameDir) void this.keepLinkCurrent();
     await this.startDemoWatch();
@@ -273,7 +296,19 @@ export class DeckState extends EventEmitter {
     }
   }
 
+  /** Start again from scratch: folders changed, or X4 has just made its profile folder. */
+  private restart(): void {
+    this.stop();
+    Object.assign(this, { galaxy: null, save: null, live: null, fleet: null, keys: null, names: undefined, map: undefined, models: undefined });
+    this.modelCache.clear();
+    this.loadedMtime = 0;
+    this.status = { gameDir: null, profileDir: null, save: 'idle', saveFile: null, saveError: null, live: 'missing' };
+    this.emit('status');
+    void this.start().catch((e) => { this.status.saveError = String(e); this.emit('status'); });
+  }
+
   stop(): void {
+    clearInterval(this.profileTimer);
     this.watcher?.close();
     this.tail?.stop();
     this.demo?.stop();
@@ -370,13 +405,7 @@ export class DeckState extends EventEmitter {
       return 'ok';
     }
     if (foldersChanged) {
-      this.stop();
-      Object.assign(this, { galaxy: null, save: null, live: null, fleet: null, keys: null, names: undefined, map: undefined, models: undefined });
-      this.modelCache.clear();
-      this.loadedMtime = 0;
-      this.status = { gameDir: null, profileDir: null, save: 'idle', saveFile: null, saveError: null, live: 'missing' };
-      this.emit('status');
-      void this.start().catch((e) => { this.status.saveError = String(e); this.emit('status'); });
+      this.restart();
     } else {
       void this.readNewestSave();
     }
@@ -414,7 +443,9 @@ export class DeckState extends EventEmitter {
     if (this.reading) { this.rereadQueued = true; return; }
     this.reading = true;
     try {
-      const saves = await listSaves(join(this.status.profileDir, 'save'));
+      const saveDir = join(this.status.profileDir, 'save');
+      if (!existsSync(saveDir)) return; // never saved yet: not an error
+      const saves = await listSaves(saveDir);
       // The chosen save if there is one (and it still exists); otherwise the one the game loaded, unless a save
       // has been written since (that's the game being played); otherwise the newest.
       const loaded = this.gameSave && saves[0] && saves[0].modified.getTime() < this.gameSave.at ? saves.find((s) => s.name === this.gameSave!.name) : undefined;

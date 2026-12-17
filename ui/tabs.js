@@ -483,7 +483,7 @@
             <td class="r n ${hullClass(lo?.hull)}">${pct(lo?.hull)}</td>
             <td class="r n">${pct(lo?.shield)}</td></tr>`;
         }).join('')
-      : `<tr><td colspan="7" class="muted">${save ? 'No ships yet.' : 'Reading your save…'}</td></tr>`);
+      : `<tr><td colspan="7" class="muted">${save ? 'No ships yet.' : noSaveText()}</td></tr>`);
   }
 
   // ---- EMPIRE --------------------------------------------------------------
@@ -510,7 +510,7 @@
     const lf = liveFleet();
     const liveOwned = lf ? new Map(lf.owned.map((o) => [o.code, o])) : new Map();
     const threats = lf ? lf.threats : [];
-    if (!stations.length) { setHTML($('stations'), `<section class="card"><span class="muted">${save ? 'You own no stations yet.' : 'Reading your save…'}</span></section>`); return; }
+    if (!stations.length) { setHTML($('stations'), `<section class="card"><span class="muted">${save ? 'You own no stations yet.' : noSaveText()}</span></section>`); return; }
     setHTML($('stations'), stations.map((st) => {
       const lo = liveOwned.get(st.code);
       const near = threats.filter((t) => t.near === st.code);
@@ -596,7 +596,7 @@
   function renderTrade() {
     if (!trade || tradeFor !== save?.file + save?.savedAt) {
       void loadTrade();
-      if (!trade) { setHTML($('trade-rows'), `<tr><td colspan="8" class="muted">${save ? 'Reading trade offers…' : 'Reading your save…'}</td></tr>`); return; }
+      if (!trade) { setHTML($('trade-rows'), `<tr><td colspan="8" class="muted">${save ? 'Reading trade offers…' : noSaveText()}</td></tr>`); return; }
     }
     const maxJumps = Number($('trade-jumps').value);
     const fromHere = $('trade-from').value === 'here';
@@ -809,7 +809,7 @@
             <div class="track"><i style="background:${col};${v >= 0 ? 'left' : 'right'}:50%;width:${w}%"></i></div>
             <span class="num" style="color:${col}">${v > 0 ? '+' : ''}${v}</span><span class="chip ${st === 'friend' ? 'blue' : st === 'enemy' ? 'red' : 'grey'}" style="text-align:center">${st.toUpperCase()}</span></div>`;
         }).join('')
-      : `<span class="muted">${save ? 'Your save lists no standings.' : 'Reading your save…'}</span>`);
+      : `<span class="muted">${save ? 'Your save lists no standings.' : noSaveText()}</span>`);
     setHTML($('factions-note'), 'The save only lists factions whose standing has changed, so any faction missing here is at 0. +10 or better is a friend (blue on the map), −10 or worse an enemy (red): their ships and stations may attack you, and their stations may refuse to trade or let you dock.');
   }
 

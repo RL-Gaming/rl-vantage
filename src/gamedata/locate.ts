@@ -21,9 +21,9 @@ export function isGameDir(dir: string): boolean {
   return Boolean(dir) && existsSync(join(dir, '01.cat')) && existsSync(join(dir, '01.dat'));
 }
 
-/** True if the folder looks like an X4 profile (saves or key bindings in it). */
+/** True if the folder looks like an X4 profile (saves, key bindings or the game's settings in it). */
 export function isProfileDir(dir: string): boolean {
-  return Boolean(dir) && (existsSync(join(dir, 'save')) || existsSync(join(dir, 'inputmap.xml')));
+  return Boolean(dir) && ['save', 'inputmap.xml', 'config.xml'].some((f) => existsSync(join(dir, f)));
 }
 
 /** Values from `reg query` (Windows only); [] elsewhere or on any error. */
@@ -87,6 +87,8 @@ export async function findGameDir(): Promise<string | undefined> {
 
 /** Where Windows keeps this user's Documents (it may have been moved, e.g. to OneDrive). */
 export async function documentsDirs(): Promise<string[]> {
+  // Tests: pretend Documents is somewhere else (a scratch folder), so the real profiles aren't found.
+  if (process.env.VANTAGE_DOCUMENTS) return [process.env.VANTAGE_DOCUMENTS];
   const out = new Set<string>();
   const v = regValue(await reg(['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders', '/v', 'Personal']), 'Personal');
   if (v) out.add(v);
@@ -124,10 +126,14 @@ export async function listProfiles(): Promise<ProfileInfo[]> {
   return out.sort((a, b) => (b.newest ?? '').localeCompare(a.newest ?? ''));
 }
 
-/** The profile with the newest save. VANTAGE_X4_PROFILE overrides it. */
+/**
+ * The profile with the newest save; with no saves anywhere yet (a new game, or back after a long break), a profile
+ * folder anyway, so keys, the game log and live data work before the first save. VANTAGE_X4_PROFILE overrides it.
+ */
 export async function findProfileDir(): Promise<string | undefined> {
   const env = process.env.VANTAGE_X4_PROFILE;
   if (env === 'none') return undefined; // tests: a PC where no profile can be found
   if (env && existsSync(env)) return env;
-  return (await listProfiles()).find((p) => p.saves > 0)?.dir;
+  const all = await listProfiles();
+  return (all.find((p) => p.saves > 0) ?? all.find((p) => isProfileDir(p.dir)))?.dir;
 }

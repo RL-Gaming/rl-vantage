@@ -172,6 +172,12 @@ affiliated with Egosoft.
     page-process exit now reloads the page (3 in 2 min → problem page); the log adds page memory, navigations,
     whether game/profile were found and where profiles were looked for. Vantage Link now installs without a profile.
     `VANTAGE_X4_PROFILE=none` makes a test deck find no profile.
+  - The cause in that case: the player had no saves (back after a long break), and a profile only counted once it
+    had a save, so nothing was found. Now a profile folder counts as soon as it has `save/`, `inputmap.xml` or
+    `config.xml`; with none at all, `DeckState` looks again every 10 s and restarts when X4 makes one; a profile
+    without `save/` is watched until the game makes it, and the first save is read by itself. Where save data
+    goes, the page says "No save yet…" instead of "Reading your save…" (`noSaveText()` in ui/map.js).
+    `VANTAGE_DOCUMENTS` points a test deck's Documents at a scratch folder.
 - **Demo mode** (2026-12-16): `demo/session.txt` is ~6 min of Vantage Link lines recorded in game (shipped via
   `build.files`). `src/live/demo.ts` plays it at the recorded pace in a loop through its own `SnapshotBuilder`;
   `DeckState` starts it after 8 s with no game lines (5 min once the game has sent some, so a pause doesn't bring it

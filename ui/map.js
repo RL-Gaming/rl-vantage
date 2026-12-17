@@ -61,6 +61,13 @@ const liveFleet = () => (fleet && Date.now() - fleetAt < 10000 ? fleet : null);
 /** Owned code -> { name, sectorMacro, sector }. */
 const ownedBy = (f) => new Map(f.owned.map((o) => [o.code, o]));
 let status = {};
+/** What to show where save data goes, while there is none: reading, failed, or no save yet (a new game). */
+function noSaveText() {
+  if (!status.save || status.save === 'reading') return 'Reading your save…';
+  if (status.save === 'error') return 'Couldn\u2019t read your save (Settings → Game picks another).';
+  if (!status.profileDir) return 'X4\u2019s profile folder wasn\u2019t found: choose it in Settings → Game.';
+  return status.saveFile ? 'Reading your save…' : 'No save yet: save once in X4 (or wait for an autosave) and it shows here.';
+}
 let sectorsByMacro = new Map();
 let saveSectors = new Map();   // macro -> { owner, known }
 let view = { mode: 'galaxy' };
@@ -485,7 +492,7 @@ function renderSide() {
   const st = save?.threats ?? [];
   setHTML($('save-threats'), st.length
     ? st.slice(0, 30).map((t) => item(`${t.nearName} ← ${t.hostile.ownerName}`, `${t.hostile.label}${t.hostile.armed ? '' : ' · unarmed'} · ${t.hostile.sector}`, t.km + ' km', t.hostile.armed ? 'red' : 'amber', at(t.hostile.sectorMacro, t.hostile.pos))).join('')
-    : `<li class="empty">${save ? 'No enemies within 50 km of your things.' : 'Reading your save…'}</li>`);
+    : `<li class="empty">${save ? 'No enemies within 50 km of your things.' : noSaveText()}</li>`);
   }
 
   const mineList = [...(save?.stations ?? []), ...(save?.ships ?? [])];
@@ -498,7 +505,7 @@ function renderSide() {
         const right = danger.has(t.code) ? 'ENEMY NEAR' : 'status' in t ? t.status : 'Station';
         return item(lo?.name || t.name || t.code, `${t.label} · ${lo?.sector ?? t.sector}${hull}`, right, danger.has(t.code) ? 'red' : 'teal', at(lo?.sectorMacro ?? t.sectorMacro, lo ?? t.pos));
       }).join('')
-    : `<li class="empty">${save ? 'Nothing owned yet.' : 'Reading your save…'}</li>`);
+    : `<li class="empty">${save ? 'Nothing owned yet.' : noSaveText()}</li>`);
 }
 
 function renderBadges() {
