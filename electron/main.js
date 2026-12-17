@@ -125,6 +125,23 @@ function moveToDisplay(id) {
   buildTray();
 }
 
+/**
+ * Minimise, Vantage's way. A window that can't take focus (so touching it leaves X4 in front) has no taskbar
+ * button, so Windows minimises it to a small grey bar in the bottom-left corner that can't be clicked back. Hide it
+ * instead: the tray icon by the clock, or starting Vantage again, brings it back.
+ */
+let toldAboutTray = false;
+function hideToTray() {
+  if (!win) return;
+  if (win.isMinimized()) win.restore(); // so it comes back filling its screen, not as the stub
+  win.hide();
+  log('hidden to the tray');
+  if (!toldAboutTray && tray) {
+    toldAboutTray = true;
+    try { tray.displayBalloon({ title: 'Vantage is still running', content: 'Click the Vantage icon by the clock to bring it back.', noSound: true }); } catch { /* not on this Windows */ }
+  }
+}
+
 /** Show the window wherever it went: restore it onto its screen and bring it to the front. */
 function bringBack() {
   if (!win) return createWindow();
@@ -194,6 +211,8 @@ function createWindow() {
   applyFocusable();
   win.once('ready-to-show', () => { fill(); win.show(); });
   win.on('closed', () => { win = null; focusable = null; });
+  // Windows minimising it some other way (Win+D, Win+M) would leave the same grey stub: hide it instead.
+  win.on('minimize', () => hideToTray());
   watchPage(win);
   if (problem) showProblem(problem.what, problem.detail);
   else void win.loadURL(DECK_URL).catch(() => { /* reported through did-fail-load */ });
@@ -468,7 +487,8 @@ ipcMain.handle('vantage:reportSave', async (_e, title, what, steps) => {
 });
 
 ipcMain.handle('vantage:quit', () => { setImmediate(() => app.quit()); });
-ipcMain.handle('vantage:minimize', () => win?.minimize());
+// The deck's minimise button tucks it away by the clock (see hideToTray).
+ipcMain.handle('vantage:minimize', () => hideToTray());
 // Settings → Look and layout → size: zoom the whole page, so the maps and touch areas scale with it.
 ipcMain.handle('vantage:zoom', (_e, factor) => {
   const f = Number(factor);

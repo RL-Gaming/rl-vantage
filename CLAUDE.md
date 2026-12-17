@@ -132,7 +132,9 @@ affiliated with Egosoft.
     installs when the app closes. The installed app finds the repo in `resources/app-update.yml` (electron-builder strips `build`
     from the packaged package.json; versions up to 0.1.6 missed this and can't update themselves). Bump `version` in package.json for every release.
   - Full screen, frameless (the user's choice): the window fills one screen (`settings.screen`, else the main one).
-    Header has minimise and a close ✕ that needs two taps within 3 s.
+    Header has minimise and a close ✕ that needs two taps within 3 s. Minimise hides the window to the tray
+    (`hideToTray`, also on Win+D/Win+M): a non-focusable window has no taskbar button, so a real minimise left a grey
+    stub in the bottom-left that couldn't be clicked back (seen by a player).
     `onTop` (default on) keeps the window above the taskbar (`setAlwaysOnTop(…, 'screen-saver')`).
   - `setFocusable()` on Windows also deactivates the window, which made X4 in exclusive full screen minimise on
     every tab click: only call it when the value changes. Leaving KEYS/Settings hands focus back to X4
