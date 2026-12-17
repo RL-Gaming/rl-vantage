@@ -252,7 +252,10 @@ affiliated with Egosoft.
   `AddUITriggeredEvent("VantageLink", "route", code)`; MD cue `Route` finds the station by `idcode` (all stations in the
   galaxy) and `raise_lua_event 'vantage.route'` with it; Lua calls `C.SetGuidance(id, UIPosRot 0)` as the map's
   "Plot course" (`menu.plotCourse`), `EndGuidance` for none. Answers `VANTAGE|routed|<code>|ok|<name>` or `notfound`
-  (SSE `routed`). The Order cue skips control 'route'. Unchecked: that SetGuidance works from an extension and that the
+  (SSE `routed`). The Order cue skips control 'route'. First try answered `route|unknown`: the app had updated the link files while X4 was still running
+  v13 (X4 loads extension Lua as it starts or loads a save). Now `status.linkRestart` (running `VANTAGE|lua|<n>`, also
+  found in the log at start, below the installed content.xml version) shows a banner: load the save again or restart X4.
+  Keep `out("lua", N` in vantage_link.lua equal to content.xml's version (a test checks). Unchecked: that SetGuidance works from an extension and that the
   raised event's param converts with ConvertIDTo64Bit.
 - **Dropdowns without focus**: a non-focusable window can't open native `<select>` popups, so outside KEYS and
   Settings tapping one opens the deck's own `.pick-menu` list (ui/tabs.js). STATION shows one row per ware, like

@@ -459,7 +459,7 @@
       ['offers', 'Update trade offers'], ['collect', 'Collect drops'], ['rescue', 'Rescue people in range']]]
   ];
   const ORDER_NAMES = new Map(FLEET_ORDERS.flatMap(([, list]) => list));
-  const ORDER_SAYS = { nopilot: 'No captain: hire one for this ship first', notfound: 'SHIP NOT FOUND', noship: 'YOU\'RE NOT IN A SHIP', self: 'THAT\'S YOUR SHIP', unknown: 'ORDER NOT KNOWN', bad: 'COULDN\'T SEND' };
+  const ORDER_SAYS = { nopilot: 'No captain: hire one for this ship first', notfound: 'SHIP NOT FOUND', noship: 'YOU\'RE NOT IN A SHIP', self: 'THAT\'S YOUR SHIP', unknown: 'Load your save again: the game has an older Vantage Link', bad: 'COULDN\'T SEND' };
   const orderSaid = new Map(); // ship code -> { text, cls, at }; shown for 2 minutes, then the Doing column says it
   const orderSent = new Map(); // seq -> { code, what }
   const say = (code, text, cls) => orderSaid.set(code, { text, cls, at: Date.now() });
@@ -753,7 +753,7 @@
   const sent = new Map(), answers = new Map();
   const isLive = () => status?.live === 'live';
   const NEED_V8 = 'Needs Vantage Link and the game running: install it from Settings → Game, then restart X4.';
-  const SAYS = { ok: 'DONE', gone: 'OFFER GONE', noactor: 'CAN\'T ACCEPT HERE', notdocked: 'NOT DOCKED', noship: 'NOT IN A SHIP', noamount: 'NO AMOUNT', unknown: 'NOT KNOWN' };
+  const SAYS = { ok: 'DONE', gone: 'OFFER GONE', noactor: 'CAN\'T ACCEPT HERE', notdocked: 'NOT DOCKED', noship: 'NOT IN A SHIP', noamount: 'NO AMOUNT', unknown: 'RELOAD YOUR SAVE (OLD LINK)' };
   const timeStr = (s) => !(s > 0) ? '' : s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}m` : `${Math.floor(s / 60)}m ${String(Math.floor(s % 60)).padStart(2, '0')}s`;
   // v12 sends the game's own faction name; before that, the save's (or the id).
   const facName = (x) => (x.faction === 'player' ? '' : x.factionName || factionName(x.faction));
@@ -876,7 +876,7 @@
       if (tab === 'TRADE') renderTab();
     }
     else if (kind === 'done' && route && data.verb === 'route' && data.result !== 'sent' && data.result !== 'ok') {
-      route = { ...route, text: data.result === 'bad' ? 'Couldn\'t send' : data.result, cls: 'red' };
+      route = { ...route, text: data.result === 'unknown' ? 'The game has an older Vantage Link: load your save again (or restart X4)' : data.result === 'bad' ? 'Couldn\'t send' : data.result, cls: 'red' };
       if (tab === 'TRADE') renderTab();
     }
     else if (kind === 'ordered') {

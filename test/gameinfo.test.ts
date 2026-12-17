@@ -136,3 +136,12 @@ test('gameinfo: v15 route answers', () => {
   b.add(parseLine('[=ERROR=] 3.0 Context:md.VantageLink.Route<inst:1>: VANTAGE|routed|ZZZ-1|notfound')!);
   assert.deepEqual(got, [{ code: 'KQP-221', result: 'ok', name: 'ARG Wharf' }, { code: 'ZZZ-1', result: 'notfound', name: '' }]);
 });
+
+test('Vantage Link: the Lua part reports the same version as content.xml (the deck spots an old link in a running game by it)', async () => {
+  const lua = await readFile('game-extension/vantage_link/ui/vantage_link.lua', 'utf8');
+  const content = await readFile('game-extension/vantage_link/content.xml', 'utf8');
+  const v = content.match(/<content [^>]*\bversion="(\d+)"/)![1];
+  const said = [...lua.matchAll(/out\("lua", (\d+),/g)].map((m) => m[1]);
+  assert.ok(said.length >= 2);
+  assert.deepEqual([...new Set(said)], [v]);
+});

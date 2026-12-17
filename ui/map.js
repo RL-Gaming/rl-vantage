@@ -523,7 +523,8 @@ function renderBadges() {
 /** The one thing a new player has to do by hand, said plainly until it's done. "GOT IT" hides it until Vantage restarts. */
 function renderSetup() {
   const el = $('setup-banner');
-  const say = !status.gameDir || status.live === 'live' ? ''
+  const say = status.linkRestart ? `<b>VANTAGE LINK WAS UPDATED:</b> load your save again (or restart X4) to use it. Until then the newest buttons (fleet orders, routes) won't work.`
+    : !status.gameDir || status.live === 'live' ? ''
     : status.link === 'none' ? `<b>VANTAGE LINK ISN'T IN YOUR GAME YET.</b> It sends live data from X4 to this deck. <button type="button" class="key" data-setup="install">OPEN SETTINGS → GAME</button>`
     : status.log === false ? `<b>ONE STEP LEFT FOR LIVE DATA:</b> in Steam, right-click <b>X4: Foundations</b> → <b>Properties</b> → <b>General</b> → <b>Launch options</b>, add <code>-logfile debuglog.txt</code>, then start (or restart) X4.`
     : '';

@@ -81,6 +81,8 @@ export interface DeckStatus {
   link?: 'none' | 'old' | 'ok' | null;
   /** Whether X4's log (debuglog.txt, from the -logfile launch option) is in the profile folder; null = no profile. */
   log?: boolean | null;
+  /** The game is running an older Vantage Link than the one installed (it loads mods only as it starts or loads a save). */
+  linkRestart?: boolean;
 }
 /** Settings → Game: Vantage Link and the game log. */
 export interface LinkPayload extends LinkStatus {
@@ -129,6 +131,9 @@ export class DeckState extends EventEmitter {
   hold: Hold | null = null;
   /** What the Lua part said about itself ("lua", version, file=yes|no ...), or its last error. */
   luaInfo: string[] | null = null;
+  /** Vantage Link version the running game loaded (from its VANTAGE|lua|<n> line), and the one in the game folder. */
+  private runningLink: number | null = null;
+  private installedLink: number | null = null;
   /** Whether the game can read the deck's commands (Vantage Link v10). */
   cmds: CommandLink | null = null;
   private inbox: Inbox | null = null;
@@ -198,7 +203,7 @@ export class DeckState extends EventEmitter {
         if (this.demo?.running) this.stopDemo();
         else if (this.status.live === 'missing') this.setLive('waiting');
       };
-      this.tail.on('reset', () => { gameStirs(); void this.inbox?.clear(); this.missions = this.docked = this.hold = null; this.cmds = null; });
+      this.tail.on('reset', () => { this.setRunningLink(null); gameStirs(); void this.inbox?.clear(); this.missions = this.docked = this.hold = null; this.cmds = null; });
       const info = new GameInfoBuilder();
       info.on('missions', (m: MissionList) => { this.missions = m; this.emit('missions', m); });
       info.on('docked', (d: Docked) => { this.docked = d; this.emit('docked', d); });
@@ -206,7 +211,7 @@ export class DeckState extends EventEmitter {
       info.on('done', (r: CommandResult) => { void this.inbox?.answered(r.seq); this.emit('done', r); });
       info.on('ordered', (r: OrderResult) => this.emit('ordered', r));
       info.on('routed', (r: RouteResult) => this.emit('routed', r));
-      info.on('lua', (l: string[]) => { this.luaInfo = l; });
+      info.on('lua', (l: string[]) => { this.luaInfo = l; if (l[0] === 'lua') this.setRunningLink(Number(l[1])); });
       info.on('cmds', (c: CommandLink) => { const changed = this.cmds?.ok !== c.ok; this.cmds = c; if (changed) this.emit('cmds', c); });
       if (this.status.gameDir) {
         // VANTAGE_INBOX: tests only, so a test deck never writes into the real game folder.
@@ -343,7 +348,22 @@ export class DeckState extends EventEmitter {
     return { ...s, launchOption: LAUNCH_OPTION, log: dir ? { path: logPath(dir), exists: !!st, modified: st ? st.mtime.toISOString() : null } : null };
   }
 
+  private setRunningLink(v: number | null): void {
+    this.runningLink = Number.isFinite(v) ? v : null;
+    this.checkLinkRestart();
+  }
+
+  private checkLinkRestart(): void {
+    const v = this.runningLink !== null && this.installedLink !== null && this.runningLink < this.installedLink;
+    if (Boolean(this.status.linkRestart) === v) return;
+    this.status.linkRestart = v;
+    this.emit('status');
+  }
+
   private setLinkStatus(s: LinkStatus | null): void {
+    const n = Number(s?.installedVersion);
+    this.installedLink = Number.isFinite(n) ? n : null;
+    this.checkLinkRestart();
     const v = !s ? null : !s.installed ? 'none' : s.outdated ? 'old' : 'ok';
     if (this.status.link === v) return;
     this.status.link = v;
@@ -425,7 +445,10 @@ export class DeckState extends EventEmitter {
     try {
       const st = await stat(log);
       if (st.size > 200 * 1024 * 1024) return;
-      const name = lastLoadedSave(await readFile(log, 'utf8'));
+      const text = await readFile(log, 'utf8');
+      const lua = [...text.matchAll(/VANTAGE\|lua\|(\d+)\|/g)].pop();
+      if (lua && this.runningLink === null) this.setRunningLink(Number(lua[1]));
+      const name = lastLoadedSave(text);
       if (!name || this.gameSave) return;
       // When it was loaded isn't in the log; the log's start (the game's start) stands in.
       this.gameSave = { name, at: (st.birthtimeMs || st.mtimeMs) };
