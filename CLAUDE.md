@@ -151,6 +151,10 @@ affiliated with Egosoft.
     VANTAGE LINK card (status, INSTALL/UPDATE via POST `/api/link`, launch option steps, whether the log exists);
     `status.link` is 'none'/'old'/'ok' and the waiting text points to INSTALL. At start an installed but older link is
     updated by itself (`keepLinkCurrent`; skipped when `VANTAGE_INBOX` is set, so test decks never touch a real game).
+    From 0.1.21 the first start also installs it by itself, once (`linkAuto` in vantage-game.json, so removing it
+    sticks). `status.log` says whether `debuglog.txt` exists (checked every 5 s); until it does, a bottom banner
+    (`#setup-banner`, ui/map.js `renderSetup`; GOT IT hides it until restart) gives the launch-option step. The README
+    opens with "Install: 2 steps", and `release.ps1` puts the same steps in each new release's notes.
   - Look and layout (`ui/look.js`, loaded first; localStorage `vantage.look`): accent colour (the design's eight faction
     colours plus Xenon red, Kha'ak pink, Ministry lime, and Vigor black, which turns the deck's grounds black; CSS follows `--teal`/`--teal-bg`, the maps via `TEAL` and `OWNER_COLOURS.player` on the
     `vantage-look` event), size (Electron `setZoomFactor` through `vantageApp.setZoom`; untested in the app), tabs on

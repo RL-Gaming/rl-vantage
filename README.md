@@ -7,6 +7,34 @@ to the game.
 > Unofficial, free, fan-made; not made or endorsed by Egosoft. X4: Foundations and its content belong to
 > Egosoft GmbH.
 
+## Install: 2 steps
+
+### 1. Download and run the installer
+
+**[⬇ Download Vantage-Setup.exe from the latest release](https://github.com/RL-Gaming/rl-vantage/releases/latest)**
+(under **Assets**), and run it.
+
+- Windows may say it "protected your PC" (Vantage isn't signed yet): click **More info → Run anyway**.
+- Vantage finds X4 and your saves by itself, and puts its small **Vantage Link** game extension into X4 for you.
+- It updates itself from then on.
+
+### 2. Add the launch option in Steam ⚠️ needed for live data
+
+> **In Steam: right-click X4: Foundations → Properties → General → Launch options, and add:**
+>
+> ```
+> -logfile debuglog.txt
+> ```
+>
+> **Then start (or restart) X4 and load your game.** The badge at the top of Vantage turns **LIVE**.
+
+Without this step, Vantage still shows your saves (map, fleet, empire, trade, factions, keys), but nothing live:
+no ship, radar, nearby enemies, missions or station trading. Until it's done, Vantage shows a reminder at the
+bottom of the screen.
+
+**Problems?** Open **Settings → Game** in Vantage: the **LIVE DATA · VANTAGE LINK** card says whether the link is
+in the game and whether X4 is writing its log.
+
 ## What it does
 
 **Cockpit**
@@ -71,19 +99,11 @@ to the game.
 | ![Fleet](docs/screenshots/fleet.png) **Fleet** | ![Empire](docs/screenshots/empire.png) **Empire** |
 | ![Keys](docs/screenshots/keys.png) **Keys** | ![Look and layout](docs/screenshots/settings-look.png) **Settings: look and layout** |
 
-## Download
+## Good to know
 
-Get the newest `Vantage-Setup-<version>.exe` from
-[Releases](https://github.com/RL-Gaming/rl-vantage/releases). Vantage updates itself after that.
-Windows may warn about an unknown publisher the first time: choose **More info → Run anyway**.
-
-Saves work with nothing else. For live data (your ship, nearby ships, missions, docking, your hold) and for
-the ACCEPT, TRACK, BUY and SELL buttons, Vantage installs its small **Vantage Link** game extension
-(Settings → Game), and X4 needs the Steam launch option `-logfile debuglog.txt`. If X4's Protected UI Mode
-stops the buttons, the deck says how to allow them.
-
-Borderless X4 is the safest with a touch screen. In exclusive full screen, leave **Touching the deck leaves X4 in front**
-on (Settings → Deck window, on by default), so touching the deck doesn't minimise the game.
+- If X4's Protected UI Mode stops the ACCEPT, TRACK, BUY and SELL buttons, the deck says how to allow them.
+- Borderless X4 is the safest with a touch screen. In exclusive full screen, leave **Touching the deck leaves X4 in front**
+  on (Settings → Deck window, on by default), so touching the deck doesn't minimise the game.
 
 ## Privacy
 

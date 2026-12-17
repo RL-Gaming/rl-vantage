@@ -388,3 +388,11 @@ textarea.search { padding: 10px 12px; min-height: 64px; }
 /* Settings → Game: Vantage Link steps */
 .set-card ol.steps { margin: 8px 0 4px 20px; padding: 0; line-height: 1.6; }
 .set-card code { font-family: var(--mono, Consolas, monospace); color: var(--bright); background: var(--teal-bg); padding: 1px 6px; border-radius: 3px; }
+
+/* First-run setup banner: floats at the bottom until the launch option is in. */
+.setup-banner { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; max-width: min(1200px, 92vw);
+  display: flex; align-items: center; gap: 16px; padding: 14px 18px; border: 2px solid var(--amber); background: #1a1508;
+  color: #D7E0EA; font-size: 16px; line-height: 1.5; box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+.setup-banner b { color: var(--amber); }
+.setup-banner code { font: 600 16px Consolas, monospace; color: #fff; background: #000; padding: 2px 8px; border: 1px solid var(--amber); user-select: all; }
+.setup-banner .key { flex: none; }

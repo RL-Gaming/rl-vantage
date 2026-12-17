@@ -41,7 +41,22 @@ try {
   $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
   try { Invoke-RestMethod -Uri "$api/tags/v$version" -Headers $headers | Out-Null }
   catch {
-    $body = @{ tag_name = "v$version"; name = $version; draft = $false; prerelease = $false } | ConvertTo-Json
+    # The release page's own install steps, so players who land here see them next to the download.
+    $notes = @"
+## Install: 2 steps
+
+**1. Download ``Vantage-Setup-$version.exe`` below (Assets) and run it.**
+If Windows says it protected your PC, click **More info -> Run anyway**. Vantage finds X4 and puts its Vantage Link extension into the game for you.
+
+**2. In Steam: right-click X4: Foundations -> Properties -> General -> Launch options, and add:**
+``````
+-logfile debuglog.txt
+``````
+**Then start (or restart) X4.** The badge at the top of Vantage turns LIVE.
+
+Already have Vantage? It updates itself.
+"@
+    $body = @{ tag_name = "v$version"; name = $version; body = $notes; draft = $false; prerelease = $false } | ConvertTo-Json
     Invoke-RestMethod -Method Post -Uri $api -Headers $headers -Body $body -ContentType 'application/json' | Out-Null
     Write-Host "Made the GitHub release v$version" -ForegroundColor Cyan
   }

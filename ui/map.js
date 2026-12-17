@@ -508,8 +508,29 @@ function renderBadges() {
   lb.textContent = { live: 'LIVE', demo: 'LIVE · DEMO', stale: 'LIVE · PAUSED', waiting: 'LIVE · WAITING', missing: 'LIVE · OFF' }[status.live] ?? 'LIVE · OFF';
   lb.className = 'badge ' + (status.live === 'live' ? 'on' : status.live === 'demo' ? 'demo' : status.live === 'stale' || status.live === 'waiting' ? 'warn' : '');
   lb.title = status.live === 'demo' ? 'X4 isn\'t sending live data, so Vantage is playing a recorded session. It stops as soon as the game is running.' : '';
+  renderSetup();
   renderSide();
 }
+
+/** The one thing a new player has to do by hand, said plainly until it's done. "GOT IT" hides it until Vantage restarts. */
+function renderSetup() {
+  const el = $('setup-banner');
+  const say = !status.gameDir || status.live === 'live' ? ''
+    : status.link === 'none' ? `<b>VANTAGE LINK ISN'T IN YOUR GAME YET.</b> It sends live data from X4 to this deck. <button type="button" class="key" data-setup="install">OPEN SETTINGS → GAME</button>`
+    : status.log === false ? `<b>ONE STEP LEFT FOR LIVE DATA:</b> in Steam, right-click <b>X4: Foundations</b> → <b>Properties</b> → <b>General</b> → <b>Launch options</b>, add <code>-logfile debuglog.txt</code>, then start (or restart) X4.`
+    : '';
+  const key = say.slice(0, 40);
+  const show = say && sessionStorage.getItem('vantage.setupHidden') !== key;
+  if (show) el.innerHTML = `<span>${say}</span><button type="button" class="key" data-setup="hide">GOT IT</button>`;
+  el.hidden = !show;
+  el.dataset.key = key;
+}
+$('setup-banner').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-setup]');
+  if (!b) return;
+  if (b.dataset.setup === 'install') window.vantageOpenSettings?.('game');
+  else { sessionStorage.setItem('vantage.setupHidden', $('setup-banner').dataset.key); renderSetup(); }
+});
 
 // ---- input -----------------------------------------------------------------
 

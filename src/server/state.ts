@@ -37,6 +37,8 @@ export interface GameChoices {
   save?: string | null;
   /** Play the recorded demo session while the game sends nothing (default on). */
   demo?: boolean;
+  /** Vantage Link was put into the game by itself once (first start); never again, so removing it sticks. */
+  linkAuto?: boolean;
 }
 
 /** The recorded session the demo plays (demo/session.txt in the app). */
@@ -75,6 +77,8 @@ export interface DeckStatus {
   live: string;
   /** Vantage Link in the game folder: 'none', 'old' (an older version than Vantage ships), 'ok'; null = no game folder. */
   link?: 'none' | 'old' | 'ok' | null;
+  /** Whether X4's log (debuglog.txt, from the -logfile launch option) is in the profile folder; null = no profile. */
+  log?: boolean | null;
 }
 /** Settings → Game: Vantage Link and the game log. */
 export interface LinkPayload extends LinkStatus {
@@ -110,6 +114,7 @@ export class DeckState extends EventEmitter {
   private headers = new Map<string, SaveHeader>();
   private demo: DemoPlayer | undefined;
   private demoTimer: NodeJS.Timeout | undefined;
+  private logTimer: NodeJS.Timeout | undefined;
   /** When the game last sent a line (0 = not since start). */
   private realAt = 0;
   /** The save the game loaded last (from its log), and when: read it rather than an older "newest" file. */
@@ -190,6 +195,11 @@ export class DeckState extends EventEmitter {
         void this.inbox.clear().catch(() => null); // so inbox.lua is there for the game to load
         void this.keepLinkCurrent();
       }
+      // Every 5 s: is the log there? (The page tells the player about the launch option until it is.)
+      const checkLog = () => { void stat(logPath(profileDir)).then(() => true, () => false).then((v) => { if (this.status.log !== v) { this.status.log = v; this.emit('status'); } }); };
+      checkLog();
+      clearInterval(this.logTimer);
+      this.logTimer = setInterval(checkLog, 5000);
       this.tail.on('line', (l) => info.add(l));
       this.tail.on('loading', (name: string) => {
         gameStirs();
@@ -265,6 +275,7 @@ export class DeckState extends EventEmitter {
     this.tail?.stop();
     this.demo?.stop();
     clearInterval(this.demoTimer);
+    clearInterval(this.logTimer);
     void this.keys?.stop();
     clearTimeout(this.debounce);
     clearTimeout(this.staleTimer);
@@ -317,7 +328,18 @@ export class DeckState extends EventEmitter {
   private async keepLinkCurrent(): Promise<void> {
     if (!this.status.gameDir) return;
     const s = await linkStatus(this.status.gameDir).catch(() => null);
-    if (s?.outdated && !process.env.VANTAGE_INBOX) { await this.installLink(); return; }
+    if (process.env.VANTAGE_INBOX) { this.setLinkStatus(s); return; }
+    if (s?.outdated) { await this.installLink(); return; }
+    // First start: put it in by itself, once (the player downloaded Vantage for this). If they remove it later, it stays out.
+    if (s && !s.installed && !this.choices.linkAuto) {
+      const r = await this.installLink();
+      if (r === 'ok') {
+        this.choices = { ...this.choices, linkAuto: true };
+        await mkdir(dirname(CHOICES_FILE), { recursive: true }).catch(() => null);
+        await writeFile(CHOICES_FILE, JSON.stringify(this.choices, null, 2)).catch(() => null);
+      }
+      return;
+    }
     this.setLinkStatus(s);
   }
 

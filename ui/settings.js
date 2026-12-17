@@ -210,7 +210,7 @@
           game through Vantage Link, a small extension Vantage puts in X4's <i>extensions</i> folder. It never goes into your saves.</p>
         <ol class="muted steps">
           <li>Press INSTALL.</li>
-          <li>In Steam: right-click X4: Foundations → Properties → Launch options, and add <code>${esc(l.launchOption)}</code>.</li>
+          <li>In Steam: right-click X4: Foundations → Properties → General → Launch options, and add <code>${esc(l.launchOption)}</code>.</li>
           <li>Start X4 (restart it if it was running) and load a game. The badge at the top turns LIVE.</li>
         </ol>
         ${logLine}
@@ -342,6 +342,7 @@
     app?.wantFocus(true);
     render();
   }
+  window.vantageOpenSettings = open;
   function close() {
     $('settings').hidden = true;
     tokenNote = '';
