@@ -43,6 +43,12 @@ try {
   catch {
     # The release page's own install steps, so players who land here see them next to the download.
     $notes = @"
+> [!CAUTION]
+> ## **WARNING: THIS WILL MAKE YOUR SAVE FILE SHOW AS MODIFIED**
+> **Vantage adds its Vantage Link extension to X4 the first time it starts, and X4 then marks your saves as modified.**
+>
+> **Only continue if you are happy with this.**
+
 ## Install: 2 steps
 
 **1. Download ``Vantage-Setup-$version.exe`` below (Assets) and run it.** That's the only file you need: the others (``.blockmap``, ``latest.yml``) are for Vantage's automatic updates.

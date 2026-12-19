@@ -7,6 +7,12 @@ to the game.
 > Unofficial, free, fan-made; not made or endorsed by Egosoft. X4: Foundations and its content belong to
 > Egosoft GmbH.
 
+> [!CAUTION]
+> ## **WARNING: THIS WILL MAKE YOUR SAVE FILE SHOW AS MODIFIED**
+> **Vantage adds its Vantage Link extension to X4 the first time it starts, and X4 then marks your saves as modified.**
+>
+> **Only continue if you are happy with this.**
+
 ## Install: 2 steps
 
 ### 1. Download and run the installer
