@@ -2,6 +2,7 @@
  * Vantage Link v8 extras: missions and offers, the station you're docked at and its wares, your hold and inventory,
  * and the game's answers to the deck's commands. Groups the VANTAGE| lines into one object per scan.
  */
+import { existsSync } from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -152,6 +153,7 @@ export class Inbox {
 
   async clear(): Promise<void> {
     this.pending = [];
+    if (!existsSync(dirname(this.path))) return; // Vantage Link isn't installed: leave the game folder alone
     await this.write();
   }
 

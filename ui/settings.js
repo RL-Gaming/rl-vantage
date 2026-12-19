@@ -205,6 +205,9 @@
   // Vantage Link: the small game extension that sends live data (and carries out ACCEPT, TRACK, BUY, SELL).
   const LINK_SAYS = { ok: 'Installed. Now (re)start X4 and fly a ship: the badge turns LIVE.', nogame: 'Find the X4 game folder first (below).',
     noextensions: "The game folder has no extensions folder: start X4 once, then try again.", error: "Couldn't copy it into the game folder. Is it read-only?" };
+  // X4 marks every save made with any extension as modified (modified="1" in the save's header).
+  const MODIFIED_NOTE = `<div class="modified-note" role="note"><b>WARNING: THIS WILL MAKE YOUR SAVE FILE SHOW AS MODIFIED.</b>
+    <span>Only continue if you are happy with this.</span></div>`;
   function linkCard() {
     const l = game.link;
     if (!l) return '';
@@ -218,7 +221,8 @@
         <div class="set-row"><span class="chip ${state[0]}">${state[1]}</span>
           <button type="button" class="key" id="link-install">${!l.installed ? 'INSTALL' : l.outdated ? 'UPDATE' : 'INSTALL AGAIN'}</button></div>
         <p class="muted">Your ship, nearby ships, missions, the station you're docked at and your hold come live from the
-          game through Vantage Link, a small extension Vantage puts in X4's <i>extensions</i> folder. It never goes into your saves.</p>
+          game through Vantage Link, a small extension Vantage puts in X4's <i>extensions</i> folder. </p>
+        ${MODIFIED_NOTE}
         <ol class="muted steps">
           <li>Press INSTALL.</li>
           <li>In Steam: right-click X4: Foundations → Properties → General → Launch options, and add <code>${esc(l.launchOption)}</code>.</li>
@@ -514,8 +518,24 @@
       pre.hidden = false;
       return;
     }
-    if (e.target.closest('#welcome-agree')) { localStorage.setItem('vantage.terms', TERMS_DATE); $('welcome').hidden = true; }
+    if (e.target.closest('#welcome-agree')) { localStorage.setItem('vantage.terms', TERMS_DATE); $('welcome').hidden = true; askLink(); }
     if (e.target.closest('#welcome-quit')) void app?.quit();
+  });
+
+  // Vantage Link marks saves as modified, so it goes in only once the player has said yes.
+  function askLink() {
+    const ask = Boolean(status?.linkAsk) && $('welcome').hidden;
+    if (ask && $('link-ask').hidden) $('link-ask-say').textContent = '';
+    $('link-ask').hidden = !ask;
+  }
+  document.addEventListener('vantage-status', askLink);
+  askLink();
+  $('link-ask').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-link]');
+    if (!b) return;
+    const r = await fetch('/api/link', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: b.dataset.link }) }).then((x) => x.json()).catch(() => ({ result: 'error' }));
+    if (r.result === 'ok') $('link-ask').hidden = true;
+    else $('link-ask-say').textContent = LINK_SAYS[r.result] ?? LINK_SAYS.error;
   });
 
   // ---- start ----------------------------------------------------------------------------------

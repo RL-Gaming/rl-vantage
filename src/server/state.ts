@@ -37,7 +37,7 @@ export interface GameChoices {
   save?: string | null;
   /** Play the recorded demo session while the game sends nothing (default on). */
   demo?: boolean;
-  /** Vantage Link was put into the game by itself once (first start); never again, so removing it sticks. */
+  /** The player has been asked about (or given) Vantage Link once; never asked again, so NOT NOW or removing it sticks. */
   linkAuto?: boolean;
 }
 
@@ -83,6 +83,8 @@ export interface DeckStatus {
   log?: boolean | null;
   /** The game is running an older Vantage Link than the one installed (it loads mods only as it starts or loads a save). */
   linkRestart?: boolean;
+  /** Vantage Link isn't in the game and the player hasn't been asked yet: the page asks (it marks saves as modified). */
+  linkAsk?: boolean;
 }
 /** Settings → Game: Vantage Link and the game log. */
 export interface LinkPayload extends LinkStatus {
@@ -365,8 +367,10 @@ export class DeckState extends EventEmitter {
     this.installedLink = Number.isFinite(n) ? n : null;
     this.checkLinkRestart();
     const v = !s ? null : !s.installed ? 'none' : s.outdated ? 'old' : 'ok';
-    if (this.status.link === v) return;
+    const ask = v === 'none' && !this.choices.linkAuto;
+    if (this.status.link === v && Boolean(this.status.linkAsk) === ask) return;
     this.status.link = v;
+    this.status.linkAsk = ask;
     this.emit('status');
   }
 
@@ -379,8 +383,18 @@ export class DeckState extends EventEmitter {
       return /No extensions folder/.test(String(e)) ? 'noextensions' : 'error';
     }
     await this.inbox?.clear().catch(() => null);
-    this.setLinkStatus(await linkStatus(this.status.gameDir));
+    await this.linkAnswered();
     return 'ok';
+  }
+
+  /** The player chose (CONTINUE or NOT NOW): remember it, so they aren't asked again. */
+  async linkAnswered(): Promise<void> {
+    if (!this.choices.linkAuto) {
+      this.choices = { ...this.choices, linkAuto: true };
+      await mkdir(dirname(CHOICES_FILE), { recursive: true }).catch(() => null);
+      await writeFile(CHOICES_FILE, JSON.stringify(this.choices, null, 2)).catch(() => null);
+    }
+    if (this.status.gameDir) this.setLinkStatus(await linkStatus(this.status.gameDir).catch(() => null));
   }
 
   /** At start: an installed Vantage Link older than the one this version ships is updated (the player chose to have it).
@@ -390,16 +404,7 @@ export class DeckState extends EventEmitter {
     const s = await linkStatus(this.status.gameDir).catch(() => null);
     if (process.env.VANTAGE_INBOX) { this.setLinkStatus(s); return; }
     if (s?.outdated) { await this.installLink(); return; }
-    // First start: put it in by itself, once (the player downloaded Vantage for this). If they remove it later, it stays out.
-    if (s && !s.installed && !this.choices.linkAuto) {
-      const r = await this.installLink();
-      if (r === 'ok') {
-        this.choices = { ...this.choices, linkAuto: true };
-        await mkdir(dirname(CHOICES_FILE), { recursive: true }).catch(() => null);
-        await writeFile(CHOICES_FILE, JSON.stringify(this.choices, null, 2)).catch(() => null);
-      }
-      return;
-    }
+    // Not installed: never put it in unasked, since X4 then marks the player's saves as modified (status.linkAsk).
     this.setLinkStatus(s);
   }
 

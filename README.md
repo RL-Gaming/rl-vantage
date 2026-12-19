@@ -9,7 +9,7 @@ to the game.
 
 > [!CAUTION]
 > ## **WARNING: THIS WILL MAKE YOUR SAVE FILE SHOW AS MODIFIED**
-> **Vantage adds its Vantage Link extension to X4 the first time it starts, and X4 then marks your saves as modified.**
+> **X4 marks your saves as modified once Vantage's game extension, Vantage Link, is added.**
 >
 > **Only continue if you are happy with this.**
 
@@ -24,7 +24,7 @@ to the game.
   Vantage's automatic updates: leave them.
 
 - Windows may say it "protected your PC" (Vantage isn't signed yet): click **More info → Run anyway**.
-- Vantage finds X4 and your saves by itself, and puts its small **Vantage Link** game extension into X4 for you.
+- Vantage finds X4 and your saves by itself, and can add its small **Vantage Link** game extension to X4 for you (needed for live data).
 - It updates itself from then on.
 
 ### 2. Add the launch option in Steam ⚠️ needed for live data

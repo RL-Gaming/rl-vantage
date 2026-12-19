@@ -145,3 +145,9 @@ test('Vantage Link: the Lua part reports the same version as content.xml (the de
   assert.ok(said.length >= 2);
   assert.deepEqual([...new Set(said)], [v]);
 });
+
+test('inbox: clearing leaves the game folder alone while Vantage Link is not installed', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vantage-nolink-'));
+  await new Inbox(join(dir, 'extensions', 'vantage_link', 'inbox.txt')).clear();
+  await assert.rejects(readFile(join(dir, 'extensions', 'vantage_link', 'inbox.txt')));
+});

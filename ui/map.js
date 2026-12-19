@@ -102,7 +102,7 @@ async function loadSave() {
 
 function connectLive() {
   const es = new EventSource('/api/live');
-  es.addEventListener('status', (e) => { status = JSON.parse(e.data); renderBadges(); });
+  es.addEventListener('status', (e) => { status = JSON.parse(e.data); renderBadges(); document.dispatchEvent(new Event('vantage-status')); });
   es.addEventListener('live', (e) => {
     const prevSector = live?.ship?.sectorMacro;
     live = JSON.parse(e.data);
@@ -524,7 +524,7 @@ function renderBadges() {
 function renderSetup() {
   const el = $('setup-banner');
   const say = status.linkRestart ? `<b>VANTAGE LINK WAS UPDATED:</b> load your save again (or restart X4) to use it. Until then the newest buttons (fleet orders, routes) won't work.`
-    : !status.gameDir || status.live === 'live' ? ''
+    : !status.gameDir || status.live === 'live' || status.linkAsk ? '' // linkAsk: the pop-up is asking already
     : status.link === 'none' ? `<b>VANTAGE LINK ISN'T IN YOUR GAME YET.</b> It sends live data from X4 to this deck. <button type="button" class="key" data-setup="install">OPEN SETTINGS → GAME</button>`
     : status.log === false ? `<b>ONE STEP LEFT FOR LIVE DATA:</b> in Steam, right-click <b>X4: Foundations</b> → <b>Properties</b> → <b>General</b> → <b>Launch options</b>, add <code>-logfile debuglog.txt</code>, then start (or restart) X4.`
     : '';

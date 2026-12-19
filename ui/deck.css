@@ -273,6 +273,10 @@ textarea.search { padding: 10px 12px; min-height: 64px; }
 .bug-card { grid-row: span 2; }
 .bug-preview { margin: 0; max-height: 260px; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 10px 12px; font: 12px/1.5 var(--mono); color: var(--text); white-space: pre-wrap; }
 .welcome { width: min(760px, 100%); max-height: 100%; overflow: auto; background: var(--panel); border: 1px solid var(--border-2); border-radius: 8px; padding: 28px 32px; display: flex; flex-direction: column; gap: 14px; }
+/* The one warning nobody may miss: Vantage Link marks saves as modified. Red whatever the accent colour. */
+.modified-note { border: 2px solid #FF4D3D; background: #2A0F0D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; color: #FF7A6B; }
+.modified-note b { font: 800 22px/1.25 var(--head); letter-spacing: .04em; }
+.modified-note span { font-weight: 700; font-size: 16px; line-height: 1.4; }
 .welcome h2 { margin: 0; font: 700 22px/1 var(--head); letter-spacing: .16em; color: var(--bright); }
 .welcome p, .welcome li { margin: 0; line-height: 1.5; }
 .welcome ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }

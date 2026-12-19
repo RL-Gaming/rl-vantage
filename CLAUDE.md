@@ -158,8 +158,10 @@ affiliated with Egosoft.
     VANTAGE LINK card (status, INSTALL/UPDATE via POST `/api/link`, launch option steps, whether the log exists);
     `status.link` is 'none'/'old'/'ok' and the waiting text points to INSTALL. At start an installed but older link is
     updated by itself (`keepLinkCurrent`; skipped when `VANTAGE_INBOX` is set, so test decks never touch a real game).
-    From 0.1.21 the first start also installs it by itself, once (`linkAuto` in vantage-game.json, so removing it
-    sticks). `status.log` says whether `debuglog.txt` exists (checked every 5 s); until it does, a bottom banner
+    It is never installed unasked (0.1.21 to 0.1.29 did): X4 marks every save made with it as modified (`modified="1"` in
+    the save's header; seen on this PC). `status.linkAsk` (not installed, never asked) opens the `#link-ask` pop-up with
+    the red warning; CONTINUE installs, NOT NOW posts `/api/link` {action 'skip'}; either sets `linkAuto` in
+    vantage-game.json, so it asks once. The same warning is in Settings → Game, the README and the release notes. `status.log` says whether `debuglog.txt` exists (checked every 5 s); until it does, a bottom banner
     (`#setup-banner`, ui/map.js `renderSetup`; GOT IT hides it until restart) gives the launch-option step. The README
     opens with "Install: 2 steps", and `release.ps1` puts the same steps in each new release's notes.
   - Look and layout (`ui/look.js`, loaded first; localStorage `vantage.look`): accent colour (the design's eight faction

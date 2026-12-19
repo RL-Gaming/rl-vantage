@@ -97,6 +97,8 @@ export async function startDeckServer(port = Number(process.env.VANTAGE_PORT ?? 
           return json(res, { result: await state.setGame(patch) });
         }
         // Settings → Game: put Vantage Link into the game (or update it).
+        // 'skip' is NOT NOW: don't ask again.
+        if (url.pathname === '/api/link' && b.action === 'skip') { await state.linkAnswered(); return json(res, { result: 'ok' }); }
         if (url.pathname === '/api/link') return json(res, { result: b.action === 'install' ? await state.installLink() : 'bad' });
         // Commands into the game (Vantage Link v8): accept a mission offer; buy or sell at the station you're docked at;
         // (v11) track one of your missions (make it the active one; id "none" clears it).

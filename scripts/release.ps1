@@ -45,14 +45,14 @@ try {
     $notes = @"
 > [!CAUTION]
 > ## **WARNING: THIS WILL MAKE YOUR SAVE FILE SHOW AS MODIFIED**
-> **Vantage adds its Vantage Link extension to X4 the first time it starts, and X4 then marks your saves as modified.**
+> **X4 marks your saves as modified once Vantage's game extension, Vantage Link, is added.** Vantage asks you first.
 >
 > **Only continue if you are happy with this.**
 
 ## Install: 2 steps
 
 **1. Download ``Vantage-Setup-$version.exe`` below (Assets) and run it.** That's the only file you need: the others (``.blockmap``, ``latest.yml``) are for Vantage's automatic updates.
-If Windows says it protected your PC, click **More info -> Run anyway**. Vantage finds X4 and puts its Vantage Link extension into the game for you.
+If Windows says it protected your PC, click **More info -> Run anyway**. Vantage finds X4 and asks before adding its Vantage Link extension to the game: press **CONTINUE AND ADD IT** for live data.
 
 **2. In Steam: right-click X4: Foundations -> Properties -> General -> Launch options, and add:**
 ``````
